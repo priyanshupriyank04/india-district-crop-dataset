@@ -22,6 +22,10 @@ Soil, climate and the main crop for 652 Indian districts, by crop year and seaso
 
 See [`dataset_v2/README.md`](dataset_v2/README.md) for how to load it and which columns must not be used as inputs.
 
+## Paper
+
+The LaTeX source and figures of the paper are in [`overleaf-upload/`](overleaf-upload/).
+
 ## Sources
 
 | Part | Source |
@@ -31,4 +35,4 @@ See [`dataset_v2/README.md`](dataset_v2/README.md) for how to load it and which 
 | Climate | NASA POWER |
 | Boundaries | [`india_shp_2020`](https://github.com/abhatia08/india_shp_2020) |
 
-Licence: CC BY 4.0. Please also credit the sources above.
+Licence of the dataset: CC BY 4.0. It does not cover the paper in `overleaf-upload/`. Please also credit the sources above.

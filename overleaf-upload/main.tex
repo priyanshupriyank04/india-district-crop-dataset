@@ -1,0 +1,1150 @@
+\documentclass[journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{newtxtext}
+\usepackage{newtxmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,shapes.geometric,backgrounds}
+\usepackage{url}
+\usepackage{cite}
+\usepackage{xcolor}
+
+\definecolor{cA}{HTML}{DCE6F2}
+\definecolor{cB}{HTML}{FCE4CC}
+\definecolor{cC}{HTML}{DFF0D8}
+\definecolor{cD}{HTML}{EADCF0}
+\definecolor{cE}{HTML}{F2F2F2}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\simplex}{\Delta^{m-1}}
+\newcommand{\vs}{\mathbf{s}}
+\newcommand{\vl}{\boldsymbol{\ell}}
+\newcommand{\vu}{\mathbf{u}}
+\newcommand{\Rec}{\mathcal{T}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator{\TopK}{Top}
+\algrenewcommand\algorithmicrequire{\textbf{Require:}}
+\algrenewcommand\algorithmicensure{\textbf{Ensure:}}
+
+\setcounter{dbltopnumber}{4}\setcounter{topnumber}{4}\setcounter{totalnumber}{6}
+\renewcommand{\dbltopfraction}{0.92}\renewcommand{\topfraction}{0.92}\renewcommand{\textfraction}{0.06}
+\renewcommand{\dblfloatpagefraction}{0.75}\renewcommand{\floatpagefraction}{0.75}
+
+\begin{document}
+
+\title{Crop Recommendation for Unseen Indian Districts: A Benchmark and Test of SHAP--LIME Fusion}
+
+% Add the author names here, for example: \author{First Author, Second Author}
+\author{}
+
+\maketitle
+
+
+\begin{abstract}
+Studies on crop recommendation often report accuracies close to 99\%, but most of them use one small public table, or split the data at random so that the same place occurs in both training and test. In this paper we examine how well a recommender works in districts it has never seen. We combine public crop statistics, soil maps and weather records into a dataset of 34,270 district--seasons covering 652 Indian districts and 32 crops between 1997 and 2015, and we keep districts that were divided during this period together when the data are split. An ensemble trained on soil, climate and season finds the main crop of an unseen district in 69.6\% of cases, and in 90.3\% when it may suggest three crops. However, simply copying the nearest districts in the same season gives 69.2\% and 90.0\%, which shows that much of the skill comes from location. Averaging the two approaches gives 71.7\% and 91.3\%, a gain of 2.6 points in accuracy over the neighbours (95\% interval 1.7 to 3.4), which suggests that soil and climate add some information. Performance drops when no training district lies within 200\,km. We also test whether fusing SHAP and LIME rankings improves feature selection and find that, for the same number of features, the fused ranking performs about the same as SHAP alone. Finally, since SHAP explanations are dominated by the season, which the user already knows, we explain each recommendation within its season and against the second-best crop.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Crop recommendation, explainable AI, SHAP, LIME, ensemble learning, feature selection, spatial cross-validation, data leakage, precision agriculture.
+\end{IEEEkeywords}
+
+
+\section{Introduction}
+
+\IEEEPARstart{T}{he} choice of crop decides much of what a farming household earns in a season, and machine learning has been proposed many times as a way to support that choice. The published results look excellent. Accuracies of 99\% or more are common, yet they tell us little about how a system would perform in a new place. Many studies rely on the same public table of 2,200 rows \cite{ingle2021}, which has exactly 100 rows for each of 22 crops, seven inputs, and no information on place or date. Reported accuracies on it lie between 99.3\% and 99.5\% \cite{patel2022,garg2023,apat2023}, so the best and the weakest method are separated by only a few test rows. Studies that do have places and dates face another difficulty. When rows are split at random, records from one district end up in both training and test, and a model can score well by remembering the district. The same kind of leak occurs in feature selection if the explanations used to choose the features are computed on all rows, including the test rows \cite{varma2006,cawley2010}.
+
+Our aim is to find out how much of this performance remains once these leaks are removed. We join Indian government crop statistics \cite{datagovin} with soil maps \cite{poggio2021} and climate records \cite{nasapower} for 652 districts between 1997 and 2015, and evaluate only on districts that were not used for training. Three questions guide the work. The first is how well soil, climate and season predict the main crop of an unseen district. The second is how much of this could be obtained without any model, by looking at what neighbouring districts grow. The third is whether feature selection benefits from fusing SHAP and LIME, two widely used explanation methods that often disagree.
+
+It is worth being clear about who would use such a system. Where a district has a long crop record, last year's crops are a better guide than our model, as Section~\ref{sec:case4} confirms. A model becomes useful when the record is missing. This is the case for newly formed districts, of which more than a hundred appeared in India during our study period, for blocks and villages that have soil and weather data but no crop statistics of their own, and for regions that have never published them. An extension officer working in such a place could start from a short list of crops that are normally grown under similar conditions and then apply local knowledge. This is the decision we want to support. Since our labels record what farmers planted, they also reflect procurement prices, irrigation and habit. The system can therefore describe what is \emph{usual} under given conditions, but it cannot tell which crop would be most profitable or whether a district should move away from rice or wheat. Section~\ref{sec:discussion} returns to this point.
+
+The main contributions are as follows.
+
+\textit{1) Dataset.} We provide 34,270 labelled district--seasons with 32 crops, 22 soil and climate features and the season, built entirely from free sources. Every district that was divided during the period is traced to its origin, and the soil values of 5,420 rows are recomputed for the boundaries that were valid at the time.
+
+\textit{2) Benchmark.} We propose an evaluation in which the test districts have no influence on training, feature ranking or model choice. It includes baselines that use only past crop records, results by distance and with spatial buffers, and confidence intervals that account for repeated rows from the same district.
+
+\textit{3) SHAP--LIME fusion.} We test weighted fusion of the two rankings with an exact search over the weight, after making sure that both methods explain the same rows, the same class and the same encoding. Fusion did not improve on SHAP, and we analyse the reasons.
+
+\textit{4) User-oriented explanations.} We explain a recommendation within its season and in comparison with the second-best crop, because a user already knows the season and gains little from seeing it listed as the main reason.
+
+The experiments are organized in four cases. Case~1 looks at individual models with SHAP and LIME used separately, and Case~2 at individual models with features chosen by the fused ranking. Case~3 compares ensembles, and Case~4 compares the final recommender with the baselines. The final ensemble uses all features, since tuning on the Indian data almost never removed any, and it should not be read as an ensemble built on fused explanations.
+
+The rest of the paper is organized as follows. Section~\ref{sec:related} reviews related work. Section~\ref{sec:framework} describes the data and methods, and Section~\ref{sec:theory} gives two results that are needed to interpret the experiments. Section~\ref{sec:results} presents the results, Section~\ref{sec:discussion} discusses them, and Section~\ref{sec:conclusion} concludes the paper.
+
+
+\section{Related Work}\label{sec:related}
+
+Crop recommendation began with decision trees, naive Bayes, SVMs and random forests trained on soil nutrients, pH, rainfall and climate. These studies showed that the task can be learned from data, although few of them examined whether a model trained in one region also works in another. Later work moved to ensembles and deep models, and more recently to explainable ones.
+
+Authors in \cite{sharma2021aifarm} developed AI-Farm with decision tree, logistic regression, Gaussian naive Bayes, random forest and XGBoost models on soil and weather inputs collected by IoT sensors. XGBoost reached 99\% accuracy, and the model runs offline on Android through TensorFlow Lite. Authors in \cite{saranya2023tillage} combined SVM, random forest, $k$-NN and naive Bayes by majority vote and reported 96.44\%. Authors in \cite{sabrina2022} coupled IoT sensing with fuzzy logic in an interpretable irrigation system and tested it on maize, and Bu and Wang \cite{bu2019} used deep reinforcement learning in a smart-agriculture IoT system.
+
+Authors in \cite{abro2022} built a voting ensemble from random forest and rotation forest that beat bagging, boosting, stacking and SVM baselines on five UCI benchmarks. Garg and Alam \cite{garg2023} joined wrapper feature selection with the PART rule learner and reported 99.31\% on the Kaggle data. Apat et al.\ \cite{apat2023} compared fourteen models on a SMOTE-balanced version of the same data, with CatBoost at 99.51\%. Rahman et al.\ \cite{rahman2018} classified 495 Bangladeshi soil samples (94.95\% with a Gaussian SVM), and Saranya and Mythili \cite{saranya2020} reached 96\% with an SVM on macro- and micronutrients. Alam et al.\ \cite{alam2025} added uncertainty estimates, and Gupta and Srivastava \cite{gupta2024} mixed random forest with rules and market data. Table~\ref{tab:prior} lists these studies. Most of the reported accuracies are close to 100\%. As far as we can tell from the papers, none of these systems was tested on places left out of training.
+
+On the explanation side, SHAP \cite{lundberg2017,lundberg2020} builds on Shapley values \cite{shapley1953,strumbelj2014} and LIME \cite{ribeiro2016} on local surrogate models. General and IoT-oriented surveys are given in \cite{adadi2018,kok2023}, and \cite{cartolano2022,pai2025,akkem2025} cover agriculture. Karthik et al.\ \cite{karthik2025} paired XGBoost and random forest with LIME and reported 99.24\%. Both methods have known weaknesses. The output of LIME changes with its random perturbation sample \cite{visani2022,alvarezmelis2018}, and its weights depend on the kernel width and the discretization \cite{garreau2020}. Explainers often disagree on the same model \cite{krishna2022}, and both can be fooled by an adversarial one \cite{slack2020}. Rieger and Hansen \cite{rieger2019} suggested averaging several explanation methods to obtain more stable attributions, which is the idea tested in this paper. Faithfulness is usually checked by deleting important features \cite{samek2017}, or by removing them and training again \cite{hooker2019}.
+
+Filter, wrapper and embedded feature selection are reviewed in \cite{guyon2003}; recursive elimination \cite{guyon2002}, $\ell_1$ regularization \cite{tibshirani1996} and permutation importance \cite{breiman2001,fisher2019} are common baselines, and impurity importance is known to be biased \cite{strobl2007}. Choosing features or settings on evaluation data inflates the score \cite{varma2006,cawley2010}, which nested cross-validation avoids. Spatial data bring a second risk: when nearby rows fall on both sides of a split, the score measures interpolation \cite{roberts2017,ploton2020,meyer2021}. Wadoux et al.\ \cite{wadoux2021} add that spatial splits can also be too pessimistic, so the split has to match the intended use. For this reason we report several splits and state which use each of them represents.
+
+\begin{table*}[!t]
+\centering
+\caption{Earlier work on crop recommendation. Accuracies are as published. Protocols differ, so the numbers cannot be compared directly with each other or with ours.}
+\label{tab:prior}
+\footnotesize
+\begin{tabular}{@{}p{2.9cm}p{4.6cm}p{5.2cm}p{3.6cm}@{}}
+\toprule
+Authors & Data & Method & Reported result \\
+\midrule
+Sharma et al. \cite{sharma2021aifarm} & 2,200 samples, 22 crops, IoT sensors & DT, GNB, LR, RF, XGBoost & XGBoost 99\% \\
+Saranya et al. \cite{saranya2023tillage} & N, P, K, pH, weather & Majority vote of SVM, RF, NB, $k$-NN & 96.44\% \\
+Patel et al. \cite{patel2022} & Kaggle, 2,200 samples & DT, SVM, LR, GNB, 80:20 split & 99.3\% (validation) \\
+Rahman et al. \cite{rahman2018} & 495 soil samples, Bangladesh & $k$-NN, bagged trees, Gaussian SVM & SVM 94.95\% \\
+Saranya and Mythili \cite{saranya2020} & Soil and crop data, Tamil Nadu & $k$-NN, LR, SVM & SVM 96\% \\
+Garg and Alam \cite{garg2023} & Kaggle, 2,200 samples & Wrapper selection, grid search, PART & 99.31\% \\
+Karthik et al. \cite{karthik2025} & Soil and weather records, India & XGBoost, RF, LIME & 99.24\% \\
+Apat et al. \cite{apat2023} & Kaggle, SMOTE-balanced & 14 classifiers & CatBoost 99.51\% \\
+Gupta and Srivastava \cite{gupta2024} & Indian rainfall, climate, fertilizer & RF with rules & Better than rules alone \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Data and Methods}\label{sec:framework}
+
+Fig.~\ref{fig:workflow} shows the whole procedure. After the dataset is built, each learner is explained with SHAP and LIME on training rows, the two rankings are fused, and the learners are combined. All results are then computed on districts that took no part in these steps, and simple baselines based only on past crop records go through the same tests.
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  st/.style={draw, rounded corners=3pt, align=center, font=\footnotesize, minimum height=1.25cm, text width=2.75cm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2.2mm]}, thick}, node distance=0.6cm]
+\node[st, fill=cE] (in) {\textbf{District data}\\soil, climate, season, largest crop};
+\node[st, fill=cA, right=of in] (pre) {\textbf{Parent units}\\merge split districts, correct soil, form folds};
+\node[st, fill=cB, right=of pre] (xai) {\textbf{SHAP $\vs$ and LIME $\vl$}\\same rows, same class, training only};
+\node[st, fill=cB, right=of xai] (fus) {\textbf{Fusion}\\$\vu(\alpha)=\alpha\vs+(1-\alpha)\vl$\\keep top $k$};
+\node[st, fill=cC, below=0.95cm of fus] (ens) {\textbf{Learners and votes}\\members chosen on inner folds};
+\node[st, fill=cE, left=of ens] (base) {\textbf{Label-only baselines}\\season, neighbours, last year};
+\node[st, fill=cD, left=of base] (ev) {\textbf{Held-out tests}\\districts, states, buffers, later years};
+\node[st, fill=cC, left=of ev] (out) {\textbf{Short list}\\three crops, reasons within the season};
+\draw[arr] (in)--(pre); \draw[arr] (pre)--(xai); \draw[arr] (xai)--(fus); \draw[arr] (fus)--(ens);
+\draw[arr] (ev)--(out); \draw[arr] (base)--(ev);
+\draw[arr] (ens.south) -- ++(0,-0.3) -| (ev.south);
+\draw[arr, dashed] (pre.south) -- ++(0,-0.45) -| (base.north);
+\end{tikzpicture}
+\caption{Workflow of the study. The dashed arrow marks the label-only baselines, which see crop records but no soil or climate.}
+\label{fig:workflow}
+\end{figure*}
+
+\subsection{Data Collection and Preprocessing}\label{sec:data}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+  b/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, text width=5.6cm, minimum height=0.62cm, inner sep=2pt},
+  s/.style={draw, rounded corners=2pt, align=center, font=\scriptsize, text width=2.6cm, minimum height=0.62cm, inner sep=2pt, fill=cB},
+  arr/.style={-{Stealth[length=1.8mm]}, thick}, node distance=0.3cm]
+\node[b, fill=cE] (a) {Crop statistics: 246,091 district--year--season--crop records, 1997--98 to 2014--15};
+\node[b, fill=cA, below=of a] (b) {Drop plantation crops and aggregate rows, merge paddy into rice};
+\node[b, fill=cA, below=of b] (c) {Label = crop with the largest sown area (34,903 district--seasons, 652 districts)};
+\node[b, fill=cA, below=of c] (d) {Match names to 2020 boundaries; group split districts into 532 parent units};
+\node[s, below left=0.35cm and -2.6cm of d] (e) {SoilGrids 2.0, rebuilt for pre-split areas};
+\node[s, below right=0.35cm and -2.6cm of d] (f) {NASA POWER, season and year};
+\node[b, fill=cC, below=1.45cm of d] (g) {Keep 32 crops with $\ge$100 rows: 34,270 rows, 22 numeric features and the season};
+\draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e); \draw[arr] (d)--(f); \draw[arr] (e)--(g); \draw[arr] (f)--(g);
+\end{tikzpicture}
+\caption{How the India dataset is built.}
+\label{fig:datapipe}
+\end{figure}
+
+\textit{Labels.} Fig.~\ref{fig:datapipe} summarizes the steps. The crop records come from the district-wise, season-wise production table of the Directorate of Economics and Statistics, Government of India \cite{datagovin}. For each district, crop year and season we removed plantation crops, aggregate rows such as ``Total foodgrain'' and residual groups such as ``Peas \& beans'', merged paddy into rice, and took the crop with the largest sown area as the label. This \emph{dominant crop} tells us what was planted, which is not necessarily what would have been best. Its area share, the number of crops reported and the three largest crops are also stored, but they are used only in the analysis and never as inputs.
+
+\textit{Soil and climate.} Soil features are means of the 1-km SoilGrids~2.0 layers \cite{poggio2021} over each district for ten properties: pH, total nitrogen, organic carbon, cation exchange capacity (CEC), clay, sand, silt, bulk density, organic-carbon density and coarse fragments, depth-weighted over 0--30\,cm. Climate features come from the NASA POWER monthly service \cite{nasapower} at one representative point per district. For the months of each season we compute mean, maximum and minimum temperature, humidity, total and daily rainfall, solar radiation and wind speed. Annual rainfall, temperature and humidity and the elevation complete the set. With the season this gives $m=23$ features. Latitude, longitude and the names of states and districts are left out. Leaving them out does not hide the location completely, because all 652 districts have different soil values and a flexible model can still recognize a place from them. Section~\ref{sec:case4} measures how much this matters.
+
+\textit{Split districts.} India created many districts during the study period. If a parent district and the district carved out of it are treated as separate places, the same land can sit on both sides of a split. We listed every district created after the table begins, linked it to the district or districts it came from, and merged connected ones into a \emph{parent unit}. District outlines are from \cite{shp2020}, and for splits between 2001 and 2011 the list agrees with a published concordance of census codes \cite{concordance}. Databases with fixed historical boundaries exist, such as the ICRISAT district database \cite{icrisat}, but they need registration, and we wanted every input to be openly downloadable. The 652 districts form 532 parent units, and 206 districts belong to the 86 units with more than one member. When folds were grouped by district only, 184 districts with 7,479 rows had a related district in another fold, so all folds in this paper are grouped by parent unit. The soil values also had to be adjusted, because a polygon from 2020 does not describe a district as it was before it was divided. For the years before each split, we average over the parent polygon and the polygons of the districts later separated from it. This changes the soil values of 5,545 rows in 145 districts (5,420 rows after the filter below).
+
+\textit{Filtering and preprocessing.} We keep the 32 crops with at least 100 rows, which leaves 34,270 rows. The counts behind this filter use all rows, including later test rows, so the list of crops is fixed with knowledge of the full table. The filter removes only 1.8\% of the rows, so we expect its effect to be small. The only imputed values are the soil features of Mumbai, which has no soil pixel and takes the values of Mumbai Suburban. Inputs are standardized inside each training fold for LR, SVM and MLP.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/data_overview.pdf}
+\caption{The India dataset. (a) District centroids coloured by the most frequent dominant crop. (b) Rows per crop on a log scale. (c) Area share of the dominant crop, with rows that report a single crop shown separately.}
+\label{fig:dataoverview}
+\end{figure*}
+
+Fig.~\ref{fig:dataoverview} gives an overview. Rice dominates the east and the coasts, wheat the north-west, bajra western Rajasthan and soybean central India. Rice accounts for 30.9\% of rows and wheat for 13.7\%, while small millets has only 132 rows. Two properties of the table are important for the later results. In 20.4\% of the rows the dominant crop covers less than half of the area, which means that several crops are grown side by side. In another 5,822 rows (17.0\%) only one crop is reported, so the label has no alternative. Most of these are Winter, Autumn and Summer rows from eastern states, which list their rice sub-seasons under those names.
+
+\textit{Other datasets.} Table~\ref{tab:data} lists two further public datasets. The Kaggle data \cite{ingle2021} are included only to connect our results with earlier work. The Ethiopian data \cite{alemu2024} have 3,867 field records with six soil measurements and 21 weather variables. We found that these records contain only 16 distinct weather vectors, which means 16 locations sampled many times. Random folds would put the same location in training and test, so we group by location. We also drop the 26 ``fallow'' records, since fallow is not a crop.
+
+\begin{table}[!t]
+\centering
+\caption{Datasets.}
+\label{tab:data}
+\footnotesize
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Dataset & Rows & Crops & Features & Folds grouped by \\
+\midrule
+India (this work) & 34,270 & 32 & 23 & 532 parent units \\
+Ethiopia \cite{alemu2024} & 3,841 & 11 & 27 & 16 locations \\
+Kaggle \cite{ingle2021} & 2,200 & 22 & 7 & none (stratified) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{SHAP, LIME and Their Fusion}\label{sec:method}
+
+Let $\mathcal{D}=\{(x_i,y_i,g_i)\}_{i=1}^{n}$ be the data, where $x_i$ holds the $m$ features of one district--season, $y_i\in\{1,\dots,C\}$ is the crop and $g_i$ the parent unit. A learner $\mathcal{A}$ with settings $\theta$ returns a classifier $f$ with class probabilities $f_c(x)$. SHAP gives feature $j$ its Shapley value \cite{shapley1953,lundberg2017}
+\begin{equation}
+\phi_j(x)=\!\!\sum_{B\subseteq M\setminus\{j\}}\!\!\frac{|B|!\,(m-|B|-1)!}{m!}\Big[v_x(B\cup\{j\})-v_x(B)\Big],
+\label{eq:shapley}
+\end{equation}
+where $M$ is the set of all features and $v_x(B)$ is the mean model output when the features in $B$ are fixed to their values in $x$ and the rest are drawn from training rows. LIME \cite{ribeiro2016} fits a model $h$ from a class $\mathcal{L}$ of simple (sparse linear) models around $x$,
+\begin{equation}
+\xi(x)=\argmax_{h\in\mathcal{L}}\Big\{-\!\!\sum_{z\in Z_x}\!\pi_x(z)\big(f(z)-h(z)\big)^2-\Omega(h)\Big\},
+\label{eq:lime}
+\end{equation}
+where $Z_x$ are random copies of $x$, $\pi_x$ weights them by closeness and $\Omega$ penalizes complexity. We write $w_j(x)$ for the coefficient of feature $j$.
+
+For a fair comparison, both methods have to answer the same question. We therefore let both of them explain the probability of the \emph{predicted} class, for the same 200 training rows $Q$ and the same fitted model. The season enters both as \emph{one} categorical feature. This matters for LIME in particular: if the season is passed as six separate columns, LIME generates rows with two seasons or with none, and rare seasons receive large weights. SHAP values are computed with the same estimator for all learners, namely permutation sampling \cite{strumbelj2014} with 25 antithetic pairs per row and a new background row for each pair. LIME uses 1,000 samples per row, with continuous features discretized. The global scores are
+\begin{equation}
+\begin{aligned}
+\tilde s_j&=\frac{1}{|Q|}\sum_{x\in Q}|\phi_j(x)|, & s_j&=\tilde s_j\Big/\textstyle\sum_i\tilde s_i,\\
+\tilde\ell_j&=\frac{1}{|Q|}\sum_{x\in Q}|w_j(x)|, & \ell_j&=\tilde\ell_j\Big/\textstyle\sum_i\tilde\ell_i,
+\end{aligned}
+\label{eq:global}
+\end{equation}
+and the fused importance with weight $\alpha\in[0,1]$ is
+\begin{equation}
+u_j(\alpha)=\alpha\,s_j+(1-\alpha)\,\ell_j .
+\label{eq:fusion}
+\end{equation}
+Sorting the features by $u_j(\alpha)$ gives a ranking $R(\alpha)$, and its first $k$ entries form the selected set
+\begin{equation}
+F(\alpha,k)=\TopK_k\big(R(\alpha)\big).
+\label{eq:topk}
+\end{equation}
+LIME alone is $\alpha=0$ and SHAP alone is $\alpha=1$. The fused vector again sums to one (Proposition~\ref{prop:simplex}), and two features that both methods rank in the same order keep this order for every $\alpha$ (Proposition~\ref{prop:pareto}).
+
+\begin{algorithm}[!t]
+\caption{SHAP--LIME Fusion on Training Data}
+\label{alg:fusion}
+\begin{algorithmic}[1]
+\Require training rows $\mathcal{D}_{\mathrm{tr}}$; learner $\mathcal{A}$ with setting $\theta_0$; weight $\alpha$; budget $k$
+\Ensure selected features $F(\alpha,k)$
+\State fit the reference model $f\gets\mathcal{A}(\mathcal{D}_{\mathrm{tr}};\theta_0)$
+\State draw 200 training rows $Q$ and their predicted classes
+\For{each $x\in Q$}
+  \State compute $\phi_j(x)$ and $w_j(x)$ for all $j$, season as one feature
+\EndFor
+\State average and normalize by (\ref{eq:global}) to get $\vs$ and $\vl$
+\State $u_j(\alpha)\gets\alpha s_j+(1-\alpha)\ell_j$ for all $j$
+\State \Return the $k$ features with the largest $u_j(\alpha)$
+\end{algorithmic}
+\end{algorithm}
+
+Algorithm~\ref{alg:fusion} summarizes the procedure. Line~1 fits a reference model on training rows only, and line~2 picks the rows to explain. Lines~3--5 compute both explanations for the same rows and classes. Line~6 turns them into two vectors that each sum to one, line~7 combines them with weight $\alpha$, and line~8 keeps the top $k$ features. Test rows are not used at any point.
+
+\subsection{Learners, Ensembles and Nested Selection}\label{sec:ens}
+
+We study five learners: LR, RF \cite{breiman2001}, XGBoost (XGB) \cite{chen2016}, an RBF-kernel SVM \cite{cortes1995} and an MLP. They are combined by hard voting, soft voting and stacking with logistic regression \cite{wolpert1992}. The probabilities of the SVM are a softmax of its decision values, and ties in the hard vote are resolved by the soft vote. A second, stronger family has RF, Extra Trees (ET) \cite{geurts2006} and XGB with optional class weighting and seven engineered inputs: temperature range, the season's share of annual rain, two De Martonne aridity indices, the clay-to-sand and carbon-to-nitrogen ratios, and a heat--humidity index.
+
+All choices are made inside the training districts. For an outer training set split into inner folds $(\mathcal{D}^{(v)}_{\mathrm{fit}},\mathcal{D}^{(v)}_{\mathrm{val}})$, $v=1,\dots,V$, we score a configuration by
+\begin{equation}
+J(\alpha,k,\theta)=\frac{1}{V}\sum_{v=1}^{V}\mathrm{F1}\Big(\mathcal{A}\big(\mathcal{D}^{(v)}_{\mathrm{fit}}|_{F^{(v)}(\alpha,k)};\theta\big),\ \mathcal{D}^{(v)}_{\mathrm{val}}\Big),
+\label{eq:J}
+\end{equation}
+where $\mathrm{F1}$ is macro-F1 and $F^{(v)}$ comes from Algorithm~\ref{alg:fusion} run on $\mathcal{D}^{(v)}_{\mathrm{fit}}$. The weight $\alpha$ does not need a grid. The ranking changes only where two features swap places, and each pair of features swaps at most once, at
+\begin{equation}
+\alpha_{ij}=\frac{\ell_j-\ell_i}{(s_i-s_j)-(\ell_i-\ell_j)} .
+\label{eq:breakpoint}
+\end{equation}
+Between these breakpoints $J$ is constant (Proposition~\ref{prop:breakpoints} in the Appendix), so testing every breakpoint and one point between neighbouring breakpoints gives the exact maximum over $\alpha$. If the maximum is attained on an interval, we report its midpoint. To limit the cost, the search has two steps: $(\alpha,k)$ is chosen first with the reference setting $\theta_0$, and the remaining settings in $\Theta$ are then compared at the chosen $(\alpha^\star,k^\star)$. The candidate values of $k$ are $\{5,10,15,23\}$ for India, $\{3,5,10,15,27\}$ for Ethiopia and $\{3,5,7\}$ for Kaggle.
+
+\begin{algorithm}[!t]
+\caption{Nested Selection with an Exact Search over $\alpha$}
+\label{alg:nested}
+\begin{algorithmic}[1]
+\Require data with parent units; learner $\mathcal{A}$; budgets $\mathcal{K}$; settings $\Theta$; $K=5$ outer and $V=3$ inner folds
+\Ensure held-out predictions for every row
+\For{each outer fold $(\mathcal{D}_{\mathrm{tr}},\mathcal{D}_{\mathrm{te}})$, grouped by parent unit}
+  \For{each inner fold of $\mathcal{D}_{\mathrm{tr}}$, grouped the same way}
+    \State compute $\vs^{(v)},\vl^{(v)}$ on $\mathcal{D}^{(v)}_{\mathrm{fit}}$ (Algorithm~\ref{alg:fusion})
+  \EndFor
+  \State collect the breakpoints (\ref{eq:breakpoint}) of all inner folds
+  \For{each distinct set $F^{(v)}(\alpha,k)$, $k\in\mathcal{K}$}
+    \State fit with $\theta_0$ on $\mathcal{D}^{(v)}_{\mathrm{fit}}$, score on $\mathcal{D}^{(v)}_{\mathrm{val}}$
+  \EndFor
+  \State $(\alpha^\star,k^\star)\gets\argmax_{\alpha,k} J(\alpha,k,\theta_0)$
+  \State $\theta^\star\gets\argmax_{\theta\in\Theta}J(\alpha^\star,k^\star,\theta)$
+  \State recompute $\vs,\vl$ on $\mathcal{D}_{\mathrm{tr}}$, refit with $\theta^\star$ on $F(\alpha^\star,k^\star)$, predict $\mathcal{D}_{\mathrm{te}}$
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+In Algorithm~\ref{alg:nested}, line~1 opens the outer loop and lines~2--4 explain a model on each inner fitting part. Line~5 collects all values of $\alpha$ where a ranking changes. Lines~6--8 fit one model for each distinct feature set, and there are far fewer such sets than values of $\alpha$. Line~9 selects the weight and the number of features, and line~10 selects the learner settings. Line~11 repeats the explanation on the outer training part, refits the model and predicts the held-out districts once.
+
+Ensemble members are chosen in the same way. Each learner's out-of-fold probabilities on the training districts are averaged for every non-empty subset of learners, and the subset with the best macro-F1 is used on the test districts. No subset is fixed by hand, since choosing one after seeing the test results would lead to the optimistic bias described in Proposition~\ref{prop:optimism}.
+
+The additional tests that need many retrainings (restricted data, splits, buffers and the explanations for the user) use a \emph{fixed-setting vote}, so that no search has to be repeated. It averages RF and ET with 200 trees each and XGB with 100 trees of depth 6, all with class weights and without engineered inputs. On the five-fold test it performs like the tree vote (accuracy 0.692 against 0.696).
+
+\subsection{Label-Only Baselines}\label{sec:baselines}
+
+The accuracy of a recommender is hard to judge without a reference. We use four baselines that have access to past crop records but not to soil or climate.
+
+\emph{National prior:} the most frequent crops in the training districts, whatever the season.
+
+\emph{Season prior:} the most frequent crops in that season in the training districts.
+
+\emph{Neighbours:} the average crop shares, in the same season, of the $\kappa$ nearest training districts by centroid distance. $\kappa$ is chosen by top-3 accuracy on the inner folds from $\{1,3,5,10,15,25\}$.
+
+\emph{Persistence,} for later years only: the district's three largest crops in the same season one year earlier. The 4.9\% of rows without a previous year use the neighbours instead.
+
+\begin{algorithm}[!t]
+\caption{Neighbour Baseline and Blend}
+\label{alg:knn}
+\begin{algorithmic}[1]
+\Require training districts with centroids and crop records; test row with district $d$ and season $\sigma$; number of neighbours $\kappa$; model probabilities $f(x)$
+\Ensure neighbour scores $b(x)$ and blended scores
+\State find the $\kappa$ training districts nearest to $d$ that report season $\sigma$
+\State for each one, compute the share of its rows in season $\sigma$ won by each crop
+\State $b(x)\gets$ mean of these $\kappa$ share vectors
+\State blend: $\bar f(x)\gets\tfrac12 f(x)+\tfrac12 b(x)$
+\State \Return the three crops with the largest $b(x)$, and with the largest $\bar f(x)$
+\end{algorithmic}
+\end{algorithm}
+
+The blend in line~4 of Algorithm~\ref{alg:knn} shows whether the model contains information that the neighbours do not provide. If soil and climate acted only as a substitute for location, we would expect little gain from averaging the two. Equal weights are used without tuning.
+
+\subsection{Evaluation}\label{sec:eval}
+
+Let $\Rec_r(x)$ be the $r$ crops with the largest scores, which is the best list of that length if the scores are the true probabilities (Proposition~\ref{prop:topr}). For $N$ test rows with per-class precision $\mathrm{Pre}_c$ and recall $\mathrm{Re}_c$ we report
+\begin{equation}
+\mathrm{Acc}@r=\frac1N\!\sum_{i=1}^{N}\!\mathbf 1[y_i\in\Rec_r(x_i)],\ \
+\mathrm{F1}=\frac1C\!\sum_{c=1}^{C}\!\frac{2\mathrm{Pre}_c\mathrm{Re}_c}{\mathrm{Pre}_c+\mathrm{Re}_c}.
+\label{eq:metrics}
+\end{equation}
+Macro-F1 gives small millets the same weight as rice, and it is the score used for tuning the learners. Classes with $\mathrm{Pre}_c+\mathrm{Re}_c=0$ count as zero. Probability quality is measured by the multiclass Brier score \cite{brier1950} and the expected calibration error with 15 bins \cite{naeini2015,guo2017}.
+
+\textit{Faithfulness.} Deletion tests replace feature values in much the same way as SHAP does, which may favour SHAP, so we use three different tests. In \emph{deletion}, the top $j$ features of a row are replaced by those of 20 random training rows, and we average the drop in the predicted probability over $j=1,\dots,10$. In \emph{insertion} we start from the random rows and add the features of $x$ in order. In \emph{remove-and-retrain} \cite{hooker2019}, the top features are removed from the data and the learner is trained again. It uses 12,000 training rows per fold on India. In the first two tests the features are ordered by their signed contribution to the predicted class. The last test needs no replacement values and therefore does not favour either method by design.
+
+\textit{Uncertainty.} Rows from the same district are not independent, so a McNemar test on pooled rows would give $p$-values that are far too small. Instead we use a cluster bootstrap \cite{efron1993}: the 532 parent units are resampled 2,000 times, and we report 95\% percentile intervals for single scores and for paired differences.
+
+\subsection{Explanations for the User}\label{sec:card}
+
+If a farmer is told that wheat is recommended ``because it is Rabi'', the explanation adds nothing, since the season is already known. We therefore modify the explanation in two ways. First, the background rows in (\ref{eq:shapley}) are drawn only from the same season. The season then receives no share of the explanation, and the choice has to be explained by soil and weather. Second, we explain the difference $f_a(x)-f_b(x)$ between the first choice $a$ and the second choice $b$ instead of $f_a(x)$ alone, which answers the question ``why $a$ and not $b$?''. The estimator stays the same, and the contributions again add up to the difference between the explained value and its average over the background rows.
+
+\section{Two Results Used in the Evaluation}\label{sec:theory}
+
+Two simple results are needed to interpret the experiments. Seven further results, on the fused ranking, nested selection, recommendation lists and soft voting, are stated and proved in the Appendix.
+
+\begin{proposition}[Fusion weight without selection]\label{prop:km}
+If $k=m$, then $F(\alpha,m)$ contains all features for every $\alpha$, and $J(\alpha,m,\theta)$ does not depend on $\alpha$ for any learner whose input columns are kept in a fixed order.
+\end{proposition}
+\begin{IEEEproof}
+The first $m$ entries of any ordering of $m$ features are all of them, so every $\alpha$ leads to the same training set.
+\end{IEEEproof}
+
+The statement is simple but has a practical consequence. If tuning keeps every feature, a pipeline will still report a ``tuned'' weight $\alpha^\star$, although that value results only from how ties are broken and says nothing about SHAP or LIME. The two methods can be compared only when $k<m$. For this reason we report results at fixed values of $k$, and we include a second dataset on which tuning does remove features.
+
+\begin{proposition}[Repeated places in random splits]\label{prop:leak}
+Assign each row independently and uniformly to one of $K$ folds, and let place $d$ have $n_d$ of the $n$ rows. The expected share of test rows whose place also occurs in training is
+\begin{equation}
+\lambda=\sum_{d}\frac{n_d}{n}\Big(1-K^{-(n_d-1)}\Big).
+\label{eq:leak}
+\end{equation}
+\end{proposition}
+\begin{IEEEproof}
+Given a test row of $d$, its other $n_d-1$ rows all fall in the same fold with probability $K^{-(n_d-1)}$. A test row belongs to $d$ with probability $n_d/n$.
+\end{IEEEproof}
+
+With our 532 parent units and $K=5$, equation (\ref{eq:leak}) gives $\lambda>0.9999$. In a random split, almost every test row therefore comes from a place that also occurs in training. Since each district has its own soil values, a flexible model can identify the district and recall what is usually grown there, and the resulting score says little about new places.
+
+\section{Results}\label{sec:results}
+
+\subsection{Simulation Setup}\label{sec:setup}
+
+All experiments use Python with scikit-learn \cite{pedregosa2011}, XGBoost and LIME. India and Ethiopia use five outer and three inner folds grouped as in Table~\ref{tab:data}, and Kaggle uses stratified folds. Table~\ref{tab:hyper} lists the settings. To keep the inner search on India feasible, SVM is trained on 6,000 rows and MLP and XGB on 8,000 rows during the search, and their explanations are computed on samples of the same size. The final models are trained on all training rows. With only two settings per learner the grid is small, so differences of one or two points between learners should not be over-interpreted.
+
+\begin{table}[!t]
+\centering
+\caption{Settings tried for each learner. The first is also used for the reference model that SHAP and LIME explain.}
+\label{tab:hyper}
+\footnotesize
+\begin{tabular}{@{}lp{6.3cm}@{}}
+\toprule
+Learner & Settings \\
+\midrule
+LR & inverse regularization 1; 10 \\
+MLP & layers (128, 64); (256, 128) with $\ell_2$ penalty $10^{-3}$ \\
+RF & 200 trees, full depth; depth 12 with leaves $\ge2$ \\
+XGB & 100 trees, depth 6, rate 0.2; depth 4, rate 0.15 \\
+SVM & RBF kernel, penalty 1; 10 \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Stronger family: each with and without class weights and engineered inputs}} \\
+RF, ET & 500 trees; $\sqrt{m}$ features per split, leaves $\ge1$; half the features, leaves $\ge3$ (150 trees in the inner search) \\
+XGB & 150 trees, depth 6, rate 0.15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Case 1: Individual Models, SHAP and LIME Alone}\label{sec:case1}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/xai_global.pdf}
+\caption{Global importance from (a) SHAP and (b) LIME for the five learners on India, averaged over outer folds. Each column sums to one. Values below 0.045 are not printed.}
+\label{fig:xaiglobal}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/beeswarm.pdf}
+\caption{SHAP values on held-out rows. Each point is one district--season; colour runs from low (blue) to high (red) feature values, and the season, which has no order, is grey. (a), (b) Probability of rice and of wheat for 250 rows. (c) Probability of rice minus probability of maize within the same season, for 200 rows where maize was the main crop.}
+\label{fig:beeswarm}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/shap_per_crop.pdf}
+\caption{Mean absolute SHAP value per crop for soil and climate features, scaled to the largest value in each row. The season is left out because it comes first for every crop.}
+\label{fig:heat}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{SHAP and LIME on India, same rows and same class. Stability is the mean rank correlation between outer folds. Deletion is the mean drop in probability (higher is better); insertion is the mean rise.}
+\label{tab:xai}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+ & LR & MLP & RF & XGB & SVM \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Global rankings}} \\
+\quad SHAP--LIME $\rho$ & 0.92 & 0.59 & 0.90 & 0.78 & 0.25 \\
+\quad Stability, SHAP & 0.97 & 0.79 & 0.95 & 0.87 & 0.87 \\
+\quad Stability, LIME & 0.96 & 0.62 & 0.90 & 0.78 & 0.83 \\
+\quad Stability, $\alpha=0.5$ & 0.96 & 0.63 & 0.95 & 0.85 & 0.92 \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Single predictions}} \\
+\quad LIME surrogate $R^2$ & 0.14 & 0.13 & 0.41 & 0.24 & -- \\
+\quad Top-5 overlap, SHAP & 0.59 & 0.50 & 0.66 & 0.62 & -- \\
+\quad Top-5 overlap, LIME & 0.46 & 0.43 & 0.51 & 0.48 & -- \\
+\midrule
+\quad Deletion, SHAP & 0.575 & 0.683 & 0.457 & 0.606 & -- \\
+\quad Deletion, LIME & 0.557 & 0.628 & 0.440 & 0.566 & -- \\
+\quad Deletion, random & 0.296 & 0.360 & 0.241 & 0.251 & -- \\
+\quad Insertion, SHAP & 0.381 & 0.349 & 0.211 & 0.392 & -- \\
+\quad Insertion, LIME & 0.320 & 0.314 & 0.190 & 0.332 & -- \\
+\quad Insertion, random & 0.008 & 0.061 & 0.039 & 0.087 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/agreement.pdf}
+\caption{SHAP against LIME importance, one point per feature (log scales). The dashed line marks equal shares. The season is shown in orange.}
+\label{fig:agreement}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/faithfulness.pdf}
+\caption{Deletion (top) and insertion (bottom) on 500 held-out rows per learner. Features are changed in the order given by SHAP, by LIME, or at random, using values from 20 random training rows.}
+\label{fig:faith}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/roar.pdf}
+\caption{Remove and retrain: macro-F1 after the top features are dropped and the learners are trained again (mean of five learners and five folds). A lower curve means that the ranking found features that matter more.}
+\label{fig:roar}
+\end{figure}
+
+The following observations can be made from Case~1.
+
+\textit{a) Global importance.} Both methods rank the season first (Fig.~\ref{fig:xaiglobal}). It receives between 19\% (LR) and 43\% (SVM) of the SHAP importance and between 20\% and 37\% of the LIME importance. Minimum and mean temperature, soil pH, rainfall and solar radiation come next with a few percent each, and the remaining importance is spread over many features with similar values. This already suggests that a reduced feature set will lose some information.
+
+\textit{b) Direction of the effects.} Fig.~\ref{fig:beeswarm} shows that cool nights raise the probability of wheat, while warm nights and low wind speed raise that of rice. Within a season, soils with more clay and a higher organic-carbon density favour rice over maize. Different crops also depend on different features (Fig.~\ref{fig:heat}). Sand content matters most for bajra, soil pH for rapeseed and mustard, and elevation for jowar.
+
+\textit{c) Agreement between SHAP and LIME.} The agreement depends strongly on the learner. The rank correlation between the two is 0.92 for LR and 0.90 for RF, but only 0.59 for MLP and 0.25 for SVM (Table~\ref{tab:xai}, Fig.~\ref{fig:agreement}). The encoding of the season is important here. In an earlier version with six separate season columns, LIME assigned large weights to rare seasons, and this effect disappeared once the season was passed as a single feature.
+
+\textit{d) Stability.} SHAP rankings change less between outer folds than LIME rankings for every learner. When the explanation of a single row is repeated with another random seed, the two sets of top five features have a Jaccard overlap of 0.50 to 0.66 for SHAP and 0.43 to 0.51 for LIME; a value of 0.50 means that about three of the five features are the same. The local surrogate models of LIME also fit rather loosely, with $R^2$ between 0.13 and 0.41. The fused ranking at $\alpha=0.5$ is not less stable than the weaker of the two. Proposition~\ref{prop:stability} gives a similar guarantee for the importance vectors themselves, though not for their ranks.
+
+\textit{e) Faithfulness.} In the deletion and insertion tests, SHAP is ahead of LIME by 0.02 to 0.06 for all four learners tested (Fig.~\ref{fig:faith}). SVM is omitted because its scores are not calibrated probabilities. The remove-and-retrain test in Fig.~\ref{fig:roar} is less clear. On India, removing the ten most important features according to LIME lowers macro-F1 slightly more (0.320 against 0.334), whereas on Ethiopia the larger loss comes from removing those chosen by SHAP. Both rankings are clearly better than a random one. We therefore prefer SHAP for explaining single predictions, while for choosing a list of relevant features the two are about equally good.
+
+\subsection{Case 2: Individual Models With Fused Features}\label{sec:case2}
+
+\begin{table}[!t]
+\centering
+\caption{Nested fusion: features kept and weight chosen in each outer fold, and test scores. ``Any'' means that every $\alpha$ gives the same inner score, as is always the case for $k^\star=m$.}
+\label{tab:nested}
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{2.55cm}cc@{}}
+\toprule
+ & $k^\star$ by fold & $\alpha^\star$ by fold & Acc. & Macro-F1 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{India, $m=23$}} \\
+\quad LR & all & any & 0.624 & 0.346 $\pm$ 0.023 \\
+\quad MLP & 15, 23, 23, 15, 23 & 0.87, any, any, 0.89, any & 0.675 & 0.444 $\pm$ 0.015 \\
+\quad RF & all & any & 0.700 & 0.466 $\pm$ 0.020 \\
+\quad XGB & all & any & 0.688 & 0.449 $\pm$ 0.014 \\
+\quad SVM & 23, 23, 23, 15, 23 & any, any, any, 0.83, any & 0.679 & 0.451 $\pm$ 0.021 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Ethiopia, $m=27$}} \\
+\quad LR & 10, 5, 27, 27, 27 & 1.00, 0.45, any, any, any & 0.295 & 0.100 $\pm$ 0.059 \\
+\quad MLP & 10, 10, 27, 10, 10 & 0.85, 0.03, any, 0.41, 0.36 & 0.370 & 0.111 $\pm$ 0.049 \\
+\quad RF & 3, 27, 5, 3, 3 & 0.83, any, 0.91, 0.85, 0.93 & 0.342 & 0.154 $\pm$ 0.061 \\
+\quad XGB & 5, 10, 27, 27, 5 & 0.94, 0.91, any, any, 0.93 & 0.340 & 0.132 $\pm$ 0.037 \\
+\quad SVM & 5, 10, 15, 3, 5 & 0.33, 0.50, 0.56, 0.76, 0.43 & 0.326 & 0.100 $\pm$ 0.017 \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Kaggle, $m=7$}} \\
+\quad LR & 7, 7, 5, 7, 7 & any, any, 0.88, any, any & 0.980 & 0.980 $\pm$ 0.004 \\
+\quad MLP & all & any & 0.982 & 0.982 $\pm$ 0.005 \\
+\quad RF & all & any & 0.995 & 0.995 $\pm$ 0.003 \\
+\quad XGB & 5, 5, 7, 7, 7 & any, any, any, any, any & 0.990 & 0.990 $\pm$ 0.006 \\
+\quad SVM & all & any & 0.988 & 0.988 $\pm$ 0.003 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{table*}[!t]
+\centering
+\caption{Held-out macro-F1 when only $k$ features may be used, averaged over five learners and five folds. Best per column in bold. PCA uses $k$ components, which still need all inputs. All features give 0.418 on India and 0.127 on Ethiopia.}
+\label{tab:fixed}
+\footnotesize
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+& \multicolumn{3}{c}{India} & \multicolumn{4}{c}{Ethiopia} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-8}
+Ranking & $k=5$ & $k=10$ & $k=15$ & $k=3$ & $k=5$ & $k=10$ & $k=15$ \\
+\midrule
+SHAP ($\alpha=1$) & 0.273 & 0.364 & 0.396 & 0.120 & 0.115 & 0.116 & 0.119 \\
+LIME ($\alpha=0$) & 0.253 & 0.348 & 0.385 & 0.093 & 0.107 & 0.114 & 0.119 \\
+Fused, $\alpha=0.5$ & 0.267 & 0.354 & 0.399 & 0.107 & 0.116 & 0.122 & 0.118 \\
+Fused, tuned $\alpha$ & 0.272 & 0.365 & 0.397 & 0.115 & 0.116 & 0.116 & 0.121 \\
+\midrule
+Permutation & 0.289 & 0.370 & 0.400 & 0.106 & \textbf{0.118} & 0.119 & 0.124 \\
+Mutual information & 0.278 & 0.375 & 0.399 & 0.081 & 0.079 & 0.091 & 0.080 \\
+$\ell_1$ regression & 0.296 & \textbf{0.380} & 0.400 & 0.116 & 0.115 & 0.125 & 0.130 \\
+Recursive elimination & 0.275 & 0.374 & \textbf{0.402} & \textbf{0.121} & 0.116 & \textbf{0.136} & \textbf{0.131} \\
+PCA & \textbf{0.304} & 0.362 & 0.386 & 0.095 & 0.115 & 0.115 & 0.106 \\
+Random (3 draws) & 0.237 & 0.353 & 0.386 & 0.077 & 0.104 & 0.110 & 0.121 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/alpha_fixed_k.pdf}
+\caption{Inner macro-F1 over the whole range of $\alpha$ at fixed budgets, averaged over outer folds. The curves are step functions because the ranking changes only at breakpoints.}
+\label{fig:alpha}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/budget.pdf}
+\caption{Best inner macro-F1 against the number of features kept.}
+\label{fig:budget}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/feature_selection.pdf}
+\caption{Held-out macro-F1 for the rankings of Table~\ref{tab:fixed}. The dashed line is the score with all features.}
+\label{fig:fs}
+\end{figure*}
+
+The following observations can be made from Case~2.
+
+\textit{a) Number of selected features.} On India, 22 of the 25 outer folds kept all 23 features and the other three kept 15 (Table~\ref{tab:nested}). According to Proposition~\ref{prop:km}, the fusion weight has no effect in those 22 folds. The Kaggle data behave in the same way, with 22 of 25 folds using all features. On Ethiopia, 18 of 25 folds selected a smaller set, so the weight does matter there, but the selected values range from 0.03 to 1.00 and show no consistent preference.
+
+\textit{b) Comparison at a fixed number of features.} Table~\ref{tab:fixed} and Fig.~\ref{fig:fs} compare the rankings for the same $k$. In this comparison all learners are trained on 12,000 rows per fold on India to limit the computing time. The tuned fusion differs from SHAP by at most 0.002 on India and 0.005 on Ethiopia. For $k=10$ on India it is better than SHAP in 9 of the 25 learner--fold pairs, worse in 9 and equal in 7. With the weight fixed at $\alpha=0.5$, fusion is worse than SHAP for 5 and 10 features and similar for 15. SHAP is better than LIME for every $k$ on India, by 0.011 to 0.020.
+
+\textit{c) Inner gain and test gain.} On the inner folds a tuned weight looks useful (Fig.~\ref{fig:alpha}). For RF with ten features, for example, the best weight gives 0.398, compared with 0.377 for SHAP alone. On held-out districts, however, the average gain over all learners at $k=10$ is only 0.001. The resolution of the search is not the reason, because every breakpoint is tested; a grid of five values would also have come within 0.006 of the optimum on average over folds, and within 0.013 in the worst fold. A more likely reason is that SHAP and LIME agree on the main features, which leaves few different feature sets to choose from. For RF with ten features there are fewer than three per inner fold on average.
+
+\textit{d) Other selection methods.} Simpler methods perform as well or better. On India, the best result is obtained with PCA for 5 features, $\ell_1$ regression for 10 and recursive elimination for 15, and none of them reaches the score of the full feature set (0.418; see also Fig.~\ref{fig:budget}). On Ethiopia, recursive elimination with ten features reaches 0.136 compared with 0.127 for all features, but this difference is much smaller than the variation between folds.
+
+\textit{e) Results on Ethiopia and Kaggle.} On the Kaggle data with random folds, all learners reach between 98.0\% and 99.5\%, in line with earlier publications. On Ethiopia, with folds grouped by location, the best learner reaches 37.0\% accuracy, while always predicting the most frequent crop gives 32.8\%. Sixteen locations are probably too few to learn a relation that transfers to a new one. We use this dataset only to compare the rankings, and the differences found on it should be seen as weak evidence.
+
+\subsection{Case 3: Ensembles of Models}\label{sec:case3}
+
+\begin{table*}[!t]
+\centering
+\caption{Results on unseen parent units, India (mean $\pm$ s.d. over five outer folds). Lower is better for Brier score and ECE. Hard votes are not probabilities.}
+\label{tab:main}
+\footnotesize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Method & Accuracy & Top-3 accuracy & Macro-F1 & AUC & Brier & ECE \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Label-only baselines}} \\
+\quad National prior & 0.309 $\pm$ 0.013 & 0.525 $\pm$ 0.018 & 0.015 $\pm$ 0.000 & 0.500 & 0.867 & 0.013 \\
+\quad Season prior & 0.510 $\pm$ 0.017 & 0.723 $\pm$ 0.014 & 0.060 $\pm$ 0.002 & 0.845 & 0.671 & 0.040 \\
+\quad Neighbours & 0.692 $\pm$ 0.007 & 0.900 $\pm$ 0.012 & 0.457 $\pm$ 0.026 & 0.956 & 0.428 & 0.046 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Individual learners, nested selection}} \\
+\quad LR & 0.624 $\pm$ 0.012 & 0.855 $\pm$ 0.018 & 0.346 $\pm$ 0.023 & 0.939 & 0.512 & 0.030 \\
+\quad SVM & 0.679 $\pm$ 0.010 & 0.896 $\pm$ 0.009 & 0.451 $\pm$ 0.021 & 0.950 & 0.504 & 0.036 \\
+\quad MLP & 0.675 $\pm$ 0.014 & 0.887 $\pm$ 0.010 & 0.444 $\pm$ 0.015 & 0.958 & 0.465 & 0.108 \\
+\quad XGB & 0.688 $\pm$ 0.006 & 0.893 $\pm$ 0.013 & 0.449 $\pm$ 0.014 & 0.961 & 0.450 & 0.116 \\
+\quad RF & 0.700 $\pm$ 0.004 & 0.903 $\pm$ 0.009 & 0.466 $\pm$ 0.020 & 0.958 & 0.416 & 0.057 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Combinations of the five learners}} \\
+\quad Hard vote, all five & 0.704 $\pm$ 0.008 & 0.906 $\pm$ 0.014 & 0.474 $\pm$ 0.020 & 0.967 & -- & -- \\
+\quad Soft vote, all five & 0.705 $\pm$ 0.009 & 0.907 $\pm$ 0.013 & 0.477 $\pm$ 0.024 & 0.967 & 0.412 & 0.054 \\
+\quad Soft vote, nested members & 0.703 $\pm$ 0.008 & 0.907 $\pm$ 0.014 & 0.472 $\pm$ 0.031 & 0.966 & 0.414 & 0.059 \\
+\quad Stacking & 0.700 $\pm$ 0.005 & 0.883 $\pm$ 0.012 & 0.468 $\pm$ 0.025 & 0.953 & 0.421 & 0.045 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Class weighting and engineered inputs}} \\
+\quad XGB & 0.680 $\pm$ 0.007 & 0.895 $\pm$ 0.012 & 0.473 $\pm$ 0.013 & 0.962 & 0.455 & 0.102 \\
+\quad Extra Trees & 0.691 $\pm$ 0.010 & 0.899 $\pm$ 0.010 & 0.494 $\pm$ 0.027 & 0.966 & 0.433 & 0.084 \\
+\quad RF & 0.692 $\pm$ 0.010 & 0.901 $\pm$ 0.013 & 0.480 $\pm$ 0.020 & 0.962 & 0.428 & 0.060 \\
+\quad Tree vote, nested members & 0.696 $\pm$ 0.010 & 0.903 $\pm$ 0.011 & 0.495 $\pm$ 0.026 & 0.967 & 0.423 & 0.068 \\
+\midrule
+\multicolumn{7}{@{}l}{\emph{Model and neighbours together}} \\
+\quad Tree vote + neighbours & 0.717 $\pm$ 0.009 & 0.913 $\pm$ 0.007 & 0.500 $\pm$ 0.029 & 0.971 & 0.398 & 0.072 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\begin{table*}[!t]
+\centering
+\caption{Paired differences on pooled test rows in percentage points, with 95\% intervals from 2,000 resamples of parent units.}
+\label{tab:diff}
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Comparison & Accuracy & Top-3 accuracy & Macro-F1 \\
+\midrule
+Tree vote $-$ season prior & $+18.6$ [+16.6, +20.7] & $+17.9$ [+16.4, +19.4] & $+44.5$ [+41.8, +46.6] \\
+Tree vote $-$ neighbours & $+0.4$ [$-$0.8, +1.7] & $+0.2$ [$-$0.5, +1.0] & $+2.7$ [+0.4, +5.2] \\
+Blend $-$ neighbours & $+2.6$ [+1.7, +3.4] & $+1.2$ [+0.7, +1.8] & $+3.3$ [+1.5, +5.2] \\
+Blend $-$ tree vote & $+2.1$ [+1.2, +3.1] & $+1.0$ [+0.5, +1.6] & $+0.5$ [$-$1.0, +2.0] \\
+RF $-$ neighbours & $+0.9$ [$-$0.3, +2.1] & $+0.3$ [$-$0.4, +1.0] & $-0.0$ [$-$2.3, +2.4] \\
+Tree vote $-$ RF & $-0.4$ [$-$1.2, +0.3] & $-0.0$ [$-$0.4, +0.3] & $+2.7$ [+1.5, +4.1] \\
+Five-learner vote $-$ RF & $+0.3$ [$-$0.4, +0.9] & $+0.4$ [$-$0.1, +0.8] & $+0.8$ [$-$0.5, +1.9] \\
+Stacking $-$ RF & $-0.0$ [$-$0.8, +0.8] & $-2.0$ [$-$2.5, $-$1.4] & $+0.4$ [$-$1.2, +2.1] \\
+RF $-$ XGB & $+1.2$ [+0.5, +1.9] & $+1.0$ [+0.5, +1.5] & $+2.0$ [+0.6, +3.5] \\
+RF $-$ SVM & $+2.2$ [+1.2, +3.1] & $+0.7$ [+0.2, +1.2] & $+1.6$ [+0.0, +3.3] \\
+RF $-$ MLP & $+2.6$ [+1.5, +3.6] & $+1.6$ [+1.0, +2.2] & $+1.7$ [$-$0.4, +3.7] \\
+RF $-$ LR & $+7.6$ [+6.3, +9.0] & $+4.8$ [+4.1, +5.6] & $+11.6$ [+9.4, +13.8] \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+Table~\ref{tab:main} lists the scores of all methods, and Table~\ref{tab:diff} gives the paired differences with their intervals. The following observations can be made.
+
+\textit{a) Combining learners.} RF alone reaches 70.0\% accuracy and 90.3\% top-3 accuracy. Soft voting over all five learners gives a Brier score of 0.412. Proposition~\ref{prop:brier} guarantees only that this is below the average of the members (0.469), but here it is also slightly below that of RF (0.416). Accuracy increases by 0.5 points. With members selected on the inner folds the increase is 0.3 points. Both intervals include zero, so we cannot claim an improvement in accuracy. The selected members also vary between folds, from XGB and SVM only to all learners except LR. Stacking lowers top-3 accuracy by 2.0 points.
+
+\textit{b) Class weighting.} The models selected in the second family use class weights in 14 of 15 cases and, in most folds, the engineered inputs. Its vote improves macro-F1 by 2.7 points over RF (interval 1.5 to 4.1), while accuracy and top-3 accuracy stay the same. In three of the five folds the selected ``vote'' consists of Extra Trees alone, which indicates that the improvement comes from Extra Trees and class weighting rather than from combining models.
+
+\textit{c) Differences between learners.} RF is one to three points more accurate than XGB, SVM and MLP. Because the parameter search was small, we do not interpret this as a general ranking. LR is 7.6 points behind RF, which shows that a linear model cannot describe the relation between growing conditions and crops well.
+
+In the following, the vote of the second family is called the \emph{tree vote} and is used as our model. This choice does not depend on the test districts: on the inner folds, the tree vote has a higher macro-F1 than the vote of the five learners in all five outer folds (for example 0.503 against 0.481 in the first).
+
+\subsection{Case 4: The Recommender Against Label-Only Baselines}\label{sec:case4}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/main_comparison.pdf}
+\caption{Pooled scores on unseen parent units with 95\% cluster-bootstrap intervals. Grey: priors without location. Orange: neighbours. Blue: models with soil and climate. Black: the blend.}
+\label{fig:main}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/topk_curve.pdf}
+\caption{Share of rows whose main crop is among the first $r$ recommendations.}
+\label{fig:topr}
+\end{figure}
+
+\begin{table*}[!t]
+\centering
+\caption{Where the score comes from: accuracy / top-3 accuracy by season and by the number of crops reported (pooled test rows, models trained on all rows).}
+\label{tab:season}
+\footnotesize
+\begin{tabular}{@{}lrcccc@{}}
+\toprule
+Rows & $N$ & Season prior & Neighbours & Tree vote & Blend \\
+\midrule
+All rows & 34,270 & .510 / .723 & .692 / .900 & .696 / .903 & .717 / .913 \\
+\midrule
+Kharif & 9,009 & .436 / .600 & .653 / .877 & .668 / .887 & .704 / .898 \\
+Rabi & 8,481 & .552 / .808 & .736 / .925 & .739 / .923 & .753 / .932 \\
+Summer & 4,751 & .440 / .699 & .713 / .921 & .690 / .929 & .714 / .930 \\
+Whole Year & 7,459 & .347 / .628 & .528 / .830 & .533 / .826 & .556 / .848 \\
+Autumn & 2,268 & .836 / .982 & .867 / .993 & .893 / .992 & .894 / .993 \\
+Winter & 2,302 & .992 / .994 & .992 / .994 & .992 / .992 & .992 / .992 \\
+\midrule
+Kharif and Rabi & 17,490 & .492 / .701 & .693 / .900 & .703 / .904 & .728 / .914 \\
+One crop reported & 5,822 & .811 / .911 & .826 / .959 & .857 / .965 & .856 / .968 \\
+Two or more crops & 28,448 & .448 / .685 & .664 / .888 & .663 / .890 & .689 / .901 \\
+Kharif and Rabi, two or more & 16,761 & .492 / .699 & .695 / .900 & .701 / .904 & .727 / .914 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/season.pdf}
+\caption{Scores by season (number of rows in brackets). In Winter, where nearly all labels are rice, the season prior alone is almost perfect.}
+\label{fig:season}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\caption{Retraining on restricted data (accuracy / top-3 accuracy / macro-F1, mean of five folds, fixed-setting vote). Crops with fewer than 100 rows left are dropped again.}
+\label{tab:refit}
+\footnotesize
+\begin{tabular}{@{}lrrcccc@{}}
+\toprule
+Training and test rows & $N$ & Crops & Season prior & Neighbours & Vote & Blend \\
+\midrule
+All rows & 34,270 & 32 & .510 / .723 / .060 & .692 / .900 / .457 & .692 / .904 / .492 & .715 / .913 / .502 \\
+Kharif and Rabi only & 17,101 & 19 & .503 / .716 / .070 & .712 / .923 / .518 & .721 / .927 / .546 & .749 / .931 / .574 \\
+Rows with two or more crops & 28,448 & 32 & .448 / .685 / .055 & .678 / .892 / .479 & .671 / .890 / .483 & .698 / .900 / .499 \\
+Without the soil correction & 34,270 & 32 & .510 / .723 / .060 & .692 / .900 / .457 & .691 / .902 / .490 & .714 / .912 / .500 \\
+Without the 5,420 corrected rows & 28,850 & 32 & .514 / .729 / .061 & .683 / .900 / .437 & .699 / .906 / .487 & .720 / .914 / .498 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\begin{table*}[!t]
+\centering
+\caption{Four ways of splitting the data, and spatial blocks with buffers (accuracy / top-3 accuracy / macro-F1, fixed-setting vote, $\kappa=5$ neighbours). Splits are fold means; for the blocks, one of 20 is left out at a time and all rows are pooled.}
+\label{tab:splits}
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Split & Season prior & Neighbours & Vote & Blend \\
+\midrule
+Random rows & .510 / .729 / .060 & .755 / .943 / .581 & .821 / .965 / .711 & .822 / .960 / .710 \\
+Later years & .539 / .721 / .063 & .736 / .931 / .524 & .778 / .940 / .615 & .781 / .941 / .609 \\
+Unseen districts & .510 / .723 / .060 & .688 / .903 / .452 & .692 / .904 / .492 & .716 / .912 / .498 \\
+Unseen states & .509 / .683 / .065 & .499 / .739 / .185 & .508 / .760 / .180 & .536 / .772 / .198 \\
+\midrule
+Blocks, no buffer & .510 / .696 / .060 & .594 / .831 / .330 & .581 / .826 / .340 & .622 / .844 / .367 \\
+Blocks, 50\,km buffer & .510 / .686 / .060 & .593 / .826 / .330 & .572 / .827 / .318 & .617 / .840 / .358 \\
+Blocks, 100\,km buffer & .510 / .682 / .060 & .560 / .791 / .279 & .531 / .788 / .247 & .579 / .802 / .283 \\
+Blocks, 200\,km buffer & .510 / .679 / .060 & .480 / .715 / .179 & .491 / .738 / .181 & .526 / .748 / .193 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/distance.pdf}
+\caption{Top-3 accuracy as the nearest training district moves away. (a) Rows of the five-fold test grouped by distance. (b) Twenty spatial blocks held out one at a time, with all training districts inside the buffer removed.}
+\label{fig:distance}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/splits.pdf}
+\caption{Scores under four ways of splitting the same data. Persistence exists only for later years.}
+\label{fig:splits}
+\end{figure}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/contrast.pdf}
+\caption{Two held-out districts explained twice. Left: the usual SHAP explanation of the first crop. Right: first crop against second crop within the season. Blue bars favour the first crop, red bars count against it, and the grey bar is the sum of all features not shown.}
+\label{fig:contrast}
+\end{figure*}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/reliability.pdf}
+\caption{Calibration on pooled held-out rows. Left: accuracy against confidence. Right: how often each confidence occurs.}
+\label{fig:rel}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/confusion.pdf}
+\caption{Confusion matrix of the tree vote for the 14 most common crops (row percentages; values below 5\% are hidden).}
+\label{fig:conf}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/per_crop_topk.pdf}
+\caption{Recall of the tree vote per crop with one and with three recommendations. Row counts in brackets.}
+\label{fig:crop}
+\end{figure}
+
+The following observations can be made from Case~4.
+
+\textit{a) Model and neighbours.} Always recommending the most frequent crops of the country is correct in 30.9\% of the rows, and taking the season into account raises this to 51.0\%. Copying the three to five nearest districts in the same season already gives 69.2\%, or 90.0\% with three suggestions. The model with soil and climate data reaches 69.6\% and 90.3\%, and the intervals of both differences include zero (Table~\ref{tab:diff}, Fig.~\ref{fig:main}). The model is better in macro-F1, by 2.7 points (interval 0.4 to 5.2), because the neighbours often miss the less common crops. Overall, most of the skill of the model can be explained by interpolation between nearby districts.
+
+\textit{b) Combining both.} The blend of model and neighbours reaches 71.7\% accuracy and 91.3\% top-3 accuracy. Compared with the neighbours alone, it gains 2.6 points in accuracy, 1.2 points in top-3 accuracy and 3.3 points in macro-F1, and none of the three intervals includes zero. Part of such a gain can come from averaging two different estimators. A comparison of feature groups, however, points in the same direction. Averaged over the five learners (12,000 training rows per fold), accuracy is 64.7\% with season and soil, 63.3\% with season and climate and 66.7\% with all features, compared with 51.0\% for the season alone. Macro-F1 increases from 0.060 for the season to 0.376, 0.346 and 0.418. Soil and climate thus carry useful information, but most of it is also available from nearby districts. The weights of the blend are equal and were not tuned.
+
+\textit{c) Differences between seasons.} The results vary widely by season (Table~\ref{tab:season}, Fig.~\ref{fig:season}). In Winter, 99.2\% of the labels are rice, so the season alone is sufficient, and Autumn is similar. These two names are used mainly by eastern states for their rice sub-seasons, and the high scores reflect this way of reporting. Whole Year is the most difficult category. It contains sugarcane, potato, dry chillies and other crops that are grown for longer or are not assigned to a season, and the model reaches only 53.3\%. Rows with a single reported crop are easy, with 85.7\% accuracy. When these 5,822 rows are left out, accuracy falls from 69.6\% to 66.3\%, so about three points of the overall figure come from the way the data are reported. When such rows are also removed from training, the fixed-setting vote (67.1\%) is no better than the neighbours (67.8\%).
+
+\textit{d) Kharif and Rabi only.} Kharif and Rabi are used with the same meaning across the country. When training and testing are restricted to these two seasons, the vote reaches 72.1\% accuracy and 92.7\% top-3 accuracy, and the blend 74.9\% and 93.1\% (Table~\ref{tab:refit}). Only 19 crops remain in this setting, so the values cannot be compared directly with those for all rows, but the order of the methods is unchanged. The same table shows that the soil correction changes the scores by at most 0.2 points.
+
+\textit{e) Effect of distance.} Fig.~\ref{fig:distance}(a) shows that the top-3 accuracy of the model decreases from 93.3\% for districts with a training district within 40\,km to 82.9\% for distances of 80--120\,km. (The 465 rows beyond 120\,km reach 85.8\%, but this group is small.) The median distance in our five-fold test is 50\,km, so the main results describe new districts inside a region that is already well covered. If whole spatial blocks are held out, the median distance increases to 119\,km and the top-3 accuracy of the model is 82.6\%. With an additional buffer of 200\,km, the model reaches 73.8\%, the neighbours 71.5\% and the blend 74.8\%, compared with 67.9\% for the season alone. The model alone is not always better than the neighbours in this test. With buffers of 50 and 100\,km its accuracy is lower by 2.0 points (interval 0.2 to 3.8) and 2.9 points (0.9 to 4.8). The blend is more accurate than the neighbours at every buffer, by 1.9 to 4.6 points, and all four intervals exclude zero. The value of 91.3\% should therefore not be expected in regions without nearby records.
+
+\textit{f) Effect of the split.} Table~\ref{tab:splits} and Fig.~\ref{fig:splits} show the same vote under four different splits. Its accuracy is 82.1\% for random rows, 69.2\% for unseen districts and 50.8\% for unseen states. The difference of 13 points between the first two is the effect described by Proposition~\ref{prop:leak}. In unseen states the model is not more accurate than the season prior (50.9\%), although its top-3 accuracy is higher. For later years in known districts (training up to 2010, test from 2011), the model reaches 77.8\%, but repeating the crops of the previous year gives 88.7\%. Persistence has an advantage here, because it may use the previous year even within the test period. With a district's records up to 2010 only, the accuracy is 77.5\%, about the same as for the model. Recent records should therefore be used wherever they exist.
+
+\textit{g) Nature of the errors.} Many of the errors are less serious than they appear. In 85.6\% of all rows, and in 53\% of those counted as errors, the first recommendation is one of the three largest crops of the district. Accuracy is 83.3\% where the main crop covers at least three quarters of the area, but only 42.5\% where it covers less than half. In such districts several crops are grown side by side, and a short list describes the situation better than a single name (Fig.~\ref{fig:topr}).
+
+\textit{h) Calibration and individual crops.} The model is slightly underconfident, with a pooled calibration error of 0.07 (Fig.~\ref{fig:rel}). Most confusions occur between crops of the same season (Fig.~\ref{fig:conf}). Maize, groundnut and jowar are often predicted as rice, and gram as wheat. With three suggestions, recall is 97\% for rice and 99\% for wheat, but only 59\% for onion and 49\% for small millets (Fig.~\ref{fig:crop}), so recommendations involving crops with few records need particular care.
+
+\subsection{Explanations for the User}\label{sec:cards}
+
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+\newcommand{\cbar}[5]{\node[anchor=west] at (0.15,#1) {#2}; \fill[#5] (3.1,#1-0.1) rectangle ++(#4,0.2); \node[anchor=west] at (3.15+#4,#1) {#3};}
+\begin{scope}
+\draw[rounded corners=3pt, fill=cE!50] (0,0) rectangle (8.5,-3.3);
+\node[anchor=north west, font=\scriptsize\bfseries] at (0.1,-0.05) {Harda, Madhya Pradesh, Rabi 2000};
+\cbar{-0.52}{1. Wheat (grown)}{0.53}{2.65}{blue!55!cyan} \cbar{-0.84}{2. Gram (grown)}{0.29}{1.45}{blue!55!cyan} \cbar{-1.16}{3. Jowar}{0.09}{0.45}{gray}
+\node[anchor=north west, text width=8.2cm, align=left] at (0.1,-1.36) {\textbf{Why wheat and not gram?} Wheat leads by 0.24; in an average Rabi district it would lead by 0.41.\\ \textbf{For wheat:} dry air, 22.6\% humidity ($+0.08$).\\ \textbf{For gram:} season mean 23.8\,$^\circ$C ($-0.12$); clay 41.5\% ($-0.12$).\\ \textbf{All other features together:} $+0.00$.};
+\end{scope}
+\begin{scope}[shift={(0,-3.5)}]
+\draw[rounded corners=3pt, fill=cE!50] (0,0) rectangle (8.5,-3.3);
+\node[anchor=north west, font=\scriptsize\bfseries] at (0.1,-0.05) {Koraput, Odisha, Winter 2012};
+\cbar{-0.52}{1. Rice (grown)}{0.86}{4.3}{blue!55!cyan} \cbar{-0.84}{2. Horse-gram (grown)}{0.05}{0.25}{blue!55!cyan} \cbar{-1.16}{3. Rapeseed \& mustard}{0.02}{0.1}{gray}
+\node[anchor=north west, text width=8.2cm, align=left] at (0.1,-1.36) {\textbf{Why rice and not horse-gram?} Rice leads by 0.82; in an average Winter district it would lead by 0.98.\\ \textbf{For horse-gram:} elevation 789\,m ($-0.08$); solar radiation ($-0.05$); soil pH 6.1 ($-0.01$).\\ \textbf{All other features together:} $-0.03$. Rice leads because of the season.};
+\end{scope}
+\end{tikzpicture}
+\caption{Output for two held-out district--seasons (fixed-setting vote). ``Grown'' marks crops among the district's three largest that season. Reasons hold the season fixed.}
+\label{fig:card}
+\end{figure}
+
+
+
+The usual SHAP explanation is dominated by the season. We explain the fixed-setting vote, not the blend, because neighbour shares have no soil or climate inputs. In a sample of 200 held-out rows from one outer fold, the season accounts for 35\% of the total attribution and is the most important feature in 92\% of the rows. Fig.~\ref{fig:contrast}(a) and (c) show two examples in which ``Rabi'' and ``Winter'' are by far the longest bars. These explanations are correct, but a user who knows the season learns little from them.
+
+When the season is held fixed and the first crop is compared with the second, the attribution is shared between soil (55\%) and climate and elevation (45\%). In Harda, the probability of wheat is 0.24 higher than that of gram, whereas in an average Rabi district the same difference would be 0.41. The warm season and the clay soil favour gram, and the dry air favours wheat. An extension officer can see from this that wheat is still the first choice but that gram is a closer alternative than usual. In Koraput, rice leads horse-gram by 0.82 in Winter, while the conditions of the district, mainly its elevation of 789\,m, count slightly against rice. The usual explanation shows that the season dominates, but it does not show that the local conditions speak slightly against rice.
+
+A short list of reasons always leaves something out. On average, the three largest contributions cover 41\% of the attribution in the contrastive explanation and 54\% in the usual one, where the season alone has a large share. For this reason, the card shown in Fig.~\ref{fig:card} also reports the sum of all features that are not listed.
+
+\section{Discussion}\label{sec:discussion}
+
+\textit{a) Use of the recommender.} In a new district, or in a block without crop statistics, the blend provides three crops for a given season. If recorded districts are nearby, the main crop is among them in about nine out of ten cases. An extension officer can use this list as a starting point, but it should not be treated as a decision on what to grow. Our labels follow the planted area, which depends on policy as well as on soil and climate. Assured procurement of rice and wheat, subsidized water and electricity, and local markets all influence it, and a model trained on such labels will reproduce these choices. It cannot, for example, advise a district in Punjab to grow less rice, and its output is not evidence for or against crop diversification. Labels based on yield, water use or profit would be needed for that.
+
+\textit{b) Contribution of soil and climate.} The comparison with neighbouring districts changed how we interpret our own results. Taken alone, an accuracy of 69.6\% on unseen districts could be read as a sign that the model has learned agronomic relations. The baseline shows that nearly the same accuracy is available without any soil or climate data. What these data add is a better treatment of less common crops and a gain of about two and a half points when they are combined with the neighbours. We recommend that studies using district or field data report a nearest-neighbour baseline, since it is easy to compute and shows how much of the score is due to location.
+
+\textit{c) Fusion of SHAP and LIME.} Fusion can change the order only of features on which the two methods disagree (Corollary~\ref{cor:never}). In our data they mostly agree on the important features, and the remaining ones are often close substitutes for each other, such as the four temperature variables or the three related to rainfall. Replacing one of them by another changes the score very little. For SVM, where the rankings differ most, LIME is the weaker of the two and the best weight is close to SHAP alone. Averaging is most useful when two sources have independent errors of similar size, and this condition does not seem to hold here. Fusion may be more helpful for tables with many irrelevant columns. For data similar to ours, we suggest SHAP for explanations and a simple method such as $\ell_1$ regression when the number of features has to be reduced.
+
+\textit{d) Limitations.} Soil and climate are averaged over districts, and information on irrigation, prices and farm size is not included. SoilGrids does not provide phosphorus or potassium. The correction of district boundaries is based on polygons from 2020, so transfers of villages between existing districts are not covered. The list of 32 crops was determined from all rows, including those used for testing. The parameter search was small and used reduced training sets for three learners. The Ethiopian dataset has only 16 locations and does not allow firm conclusions. Finally, the explanations describe the behaviour of the model and not causal effects, and they have not yet been tested with farmers or extension officers.
+
+\section{Conclusion}\label{sec:conclusion}
+
+In this paper we studied crop recommendation for districts that were not seen during training. We built a dataset of 34,270 district--seasons for India from public sources and evaluated individual models, ensembles and the fusion of SHAP and LIME under a protocol in which the test districts do not influence any choice. The model includes the main crop of an unseen district among three suggestions in 90.3\% of cases. Copying the nearest districts achieves 90.0\%, and averaging both gives the best result, 91.3\%. These values apply to regions where recorded districts are close, and performance decreases clearly when the nearest records are 100 to 200\,km away. Fusing SHAP and LIME rankings did not improve feature selection compared with SHAP alone. Explaining a recommendation within its season and against the second-best crop gave reasons based on soil and climate, where the usual explanation mainly repeats the season.
+
+We expect further progress to come mainly from better data, in particular labels based on yield or profit, information on irrigation, and units smaller than a district. In future work we also plan to test with extension officers whether the contrastive explanations influence the advice they give.
+
+\section*{Data and Code Availability}
+The India dataset, including the parent units, the list of district splits and the data dictionary, is publicly available at \url{https://github.com/priyanshupriyank04/india-district-crop-dataset}. The code and the saved results of all experiments are provided as supplementary material with this paper. The Kaggle and Ethiopian datasets are available from their original sources.
+
+
+\appendices
+\section{Properties of the Fused Ranking and Proofs}\label{sec:appendix}
+
+This appendix states and proves the properties used in the main text. They follow from standard arguments and are included so that each claim can be checked. Throughout, $\vs,\vl\in\simplex$ are fixed normalized importance vectors, where $\simplex$ is the set of non-negative vectors that sum to one, and $\vu(\alpha)=\alpha\vs+(1-\alpha)\vl$ as in (\ref{eq:fusion}).
+
+\begin{proposition}[Well-posedness]\label{prop:simplex}
+For every $\alpha\in[0,1]$, $\vu(\alpha)\in\simplex$, and each $u_j(\alpha)$ is an affine function of $\alpha$.
+\end{proposition}
+\begin{IEEEproof}
+Each $u_j(\alpha)$ is a convex combination of $s_j\ge0$ and $\ell_j\ge0$ and is therefore non-negative. Moreover, $\sum_j u_j(\alpha)=\alpha\sum_j s_j+(1-\alpha)\sum_j\ell_j=\alpha+(1-\alpha)=1$. Affinity is immediate from (\ref{eq:fusion}).
+\end{IEEEproof}
+
+\begin{proposition}[Pareto consistency]\label{prop:pareto}
+If $s_i\ge s_j$ and $\ell_i\ge\ell_j$, then $u_i(\alpha)\ge u_j(\alpha)$ for all $\alpha\in[0,1]$. If both inequalities are strict, so is the conclusion.
+\end{proposition}
+\begin{IEEEproof}
+The difference $u_i(\alpha)-u_j(\alpha)=\alpha(s_i-s_j)+(1-\alpha)(\ell_i-\ell_j)$ is a convex combination of two non-negative numbers, hence non-negative. If both numbers are positive, every convex combination of them is positive.
+\end{IEEEproof}
+
+\begin{corollary}[Features that can never be selected]\label{cor:never}
+Let $N_j=|\{i\neq j:s_i>s_j\text{ and }\ell_i>\ell_j\}|$. If $N_j\ge k$, then $j\notin F(\alpha,k)$ for every $\alpha\in[0,1]$ and every rule for breaking ties. Hence $\bigcup_{\alpha\in[0,1]}F(\alpha,k)\subseteq\{j:N_j<k\}$.
+\end{corollary}
+\begin{IEEEproof}
+By Proposition~\ref{prop:pareto}, the $N_j\ge k$ features that exceed $j$ strictly in both vectors have a strictly larger fused importance than $j$ at every $\alpha$. At least $k$ features therefore precede $j$ in $R(\alpha)$.
+\end{IEEEproof}
+
+Corollary~\ref{cor:never} shows that fusion can reorder only those features on which the two methods disagree; a feature ranked low by both stays out. On India, between 13 and 17 of the 23 features (mean over folds, depending on the learner) could not enter the top five for any $\alpha$.
+
+\begin{proposition}[Finitely many rankings]\label{prop:breakpoints}
+Assume that the learner is deterministic and receives its columns in a fixed order. For $i<j$ let $\delta^s_{ij}=s_i-s_j$ and $\delta^\ell_{ij}=\ell_i-\ell_j$. Unless $\delta^s_{ij}=\delta^\ell_{ij}=0$, the difference $u_i(\alpha)-u_j(\alpha)$ changes sign at most once on $[0,1]$, at $\alpha_{ij}=-\delta^\ell_{ij}/(\delta^s_{ij}-\delta^\ell_{ij})$, which is (\ref{eq:breakpoint}), provided that $\delta^s_{ij}\ne\delta^\ell_{ij}$ and $\alpha_{ij}\in(0,1)$. Consequently, at most $m(m-1)/2$ breakpoints divide $[0,1]$ into intervals on whose interiors $R(\alpha)$, and hence $F(\alpha,k)$ for every $k$, is constant. For fixed $k$ and $\theta$, the maximum of $J(\alpha,k,\theta)$ over $[0,1]$ is attained on the finite set formed by $0$, $1$, the breakpoints of all $V$ inner folds and one interior point of each interval between them.
+\end{proposition}
+\begin{IEEEproof}
+The difference $u_i(\alpha)-u_j(\alpha)=\delta^\ell_{ij}+\alpha(\delta^s_{ij}-\delta^\ell_{ij})$ is affine in $\alpha$. An affine function that is not identically zero has at most one root, which is $\alpha_{ij}$ if the slope is nonzero. If the slope is zero and $\delta^\ell_{ij}\ne0$, the sign never changes. The order of the features is determined by the signs of the $m(m-1)/2$ pairwise differences, and none of them changes between consecutive breakpoints, so the ranking and each of its first $k$ entries are constant there. By (\ref{eq:J}), $J$ depends on $\alpha$ only through the sets $F^{(v)}(\alpha,k)$, $v=1,\dots,V$. It is therefore constant on every interval between consecutive breakpoints of the $V$ folds taken together, and checking the listed points covers all of its values.
+\end{IEEEproof}
+
+In practice there are far fewer distinct sets than the bound suggests. On the outer folds of India, the full ranking of the 23 features took between 30 (LR) and 103 (SVM) different orders as $\alpha$ moved from 0 to 1, compared with a bound of 254. The set of the top five features took only 1.6 to 4.8 different values on average, and the set of the top ten 3.0 to 6.8.
+
+\begin{proposition}[Stability of the fused vector]\label{prop:stability}
+Let $(\vs^a,\vl^a)$ and $(\vs^b,\vl^b)$ be the importance vectors from two training sets, and let $\|\cdot\|$ be any norm. For a fixed $\alpha$,
+\begin{equation}
+\|\vu^a(\alpha)-\vu^b(\alpha)\|\le\alpha\|\vs^a-\vs^b\|+(1-\alpha)\|\vl^a-\vl^b\|,
+\label{eq:stab}
+\end{equation}
+which is at most $\max\{\|\vs^a-\vs^b\|,\|\vl^a-\vl^b\|\}$. If different weights $\alpha_a$ and $\alpha_b$ are used, then
+\begin{multline}
+\|\vu^a(\alpha_a)-\vu^b(\alpha_b)\|\le\alpha_a\|\vs^a-\vs^b\|\\
++(1-\alpha_a)\|\vl^a-\vl^b\|+|\alpha_a-\alpha_b|\,\|\vs^b-\vl^b\|.
+\label{eq:stab2}
+\end{multline}
+\end{proposition}
+\begin{IEEEproof}
+Since $\vu^a(\alpha)-\vu^b(\alpha)=\alpha(\vs^a-\vs^b)+(1-\alpha)(\vl^a-\vl^b)$, (\ref{eq:stab}) follows from the triangle inequality. Its right-hand side is a convex combination of the two distances and cannot exceed the larger one. For (\ref{eq:stab2}), write $\vu^a(\alpha_a)-\vu^b(\alpha_b)=[\vu^a(\alpha_a)-\vu^b(\alpha_a)]+[\vu^b(\alpha_a)-\vu^b(\alpha_b)]$. The first bracket is bounded by (\ref{eq:stab}), and the second equals $(\alpha_a-\alpha_b)(\vs^b-\vl^b)$.
+\end{IEEEproof}
+
+With a fixed weight, the fused vector cannot be less stable than the less stable of its two inputs. The last term of (\ref{eq:stab2}) shows that this guarantee is lost when the weight changes between folds and the two methods disagree. Both effects can be seen on India. With $\alpha=0.5$, the mean $\ell_1$ distance between outer folds was below the larger of the SHAP and LIME distances for all five learners (for example 0.069 against 0.101 for SVM). With the weights tuned separately in each fold for $k=10$, it exceeded both of them for XGB and SVM.
+
+\begin{proposition}[Optimism of non-nested selection]\label{prop:optimism}
+Let $\mathcal{H}$ be a finite set of configurations, let the score be an average over rows, such as accuracy, top-$r$ accuracy or the Brier score (negated), let $\mu(\eta)$ be the expected score on new data of the model trained with $\eta$ on the given training data, and let $\hat\mu(\eta)=\mu(\eta)+\varepsilon(\eta)$ be its estimate, with $\E[\varepsilon(\eta)]=0$ for each $\eta$. Then
+\begin{equation}
+\E\Big[\max_{\eta\in\mathcal{H}}\hat\mu(\eta)\Big]\ge\max_{\eta\in\mathcal{H}}\mu(\eta).
+\label{eq:optimism}
+\end{equation}
+If instead $\eta^\star$ is chosen from the training data only, and the test data are independent of the training data and follow the distribution of new data, then the test estimate satisfies $\E[\hat\mu_{\mathrm{te}}(\eta^\star)\mid\mathcal{D}_{\mathrm{tr}}]=\mu(\eta^\star)$.
+\end{proposition}
+\begin{IEEEproof}
+For any fixed $\eta_0$, $\max_\eta\hat\mu(\eta)\ge\hat\mu(\eta_0)$, and taking expectations gives $\E[\max_\eta\hat\mu(\eta)]\ge\mu(\eta_0)$. Choosing $\eta_0$ as a maximizer of $\mu$ proves (\ref{eq:optimism}). For the second claim, $\eta^\star$ and the model trained with it are functions of the training data $\mathcal{D}_{\mathrm{tr}}$. Because the test data are independent of them, conditioning on $\mathcal{D}_{\mathrm{tr}}$ does not change the distribution of the test data. The model is then fixed, and the mean score over test rows has expectation $\mu(\eta^\star)$.
+\end{IEEEproof}
+
+Macro-F1 is not an average over rows, so for this score the second claim holds only approximately, for large test sets. Reporting the best of many configurations scored on the test data corresponds to the left side of (\ref{eq:optimism}). Computing SHAP or LIME on data that include test rows makes the selected features depend on those rows and violates the independence needed for the second claim. With spatial data, independence holds only approximately, even for grouped folds, because neighbouring districts share soil and weather. The second claim then refers to new districts that are distributed among known ones in the same way as our test districts. For this reason, Section~\ref{sec:case4} also reports results by distance and with buffers.
+
+\begin{proposition}[Lists of $r$ crops]\label{prop:topr}
+For an input $x$ with class probabilities sorted as $p_{(1)}\ge\dots\ge p_{(C)}$,
+\begin{equation}
+\max_{|A|=r}\Pr(Y\in A\mid x)=\sum_{t=1}^{r}p_{(t)}\ge\frac rC,
+\label{eq:topr}
+\end{equation}
+and the maximum is attained by the $r$ most probable classes. The expected gain from recommending $r$ crops instead of one is $\E\big[\sum_{t=2}^{r}p_{(t)}(X)\big]$.
+\end{proposition}
+\begin{IEEEproof}
+We have $\Pr(Y\in A\mid x)=\sum_{c\in A}p(c\mid x)$. Exchanging a class in $A$ for a more probable one outside $A$ does not decrease this sum, so the $r$ largest probabilities give the maximum \cite{lapin2018}. Their average is at least the average of all $C$ probabilities, $1/C$, which gives the lower bound. Taking expectations over $X$ and subtracting the case $r=1$ gives the gain.
+\end{IEEEproof}
+
+The gain is large when the probability is spread over several crops, as in districts where no single crop dominates. The results in Section~\ref{sec:case4} agree: the top-3 gain is 33 points where the main crop covers less than half of the area, and 13 points where it covers at least three quarters.
+
+\begin{proposition}[Soft voting and the Brier score]\label{prop:brier}
+For probability vectors $p_1,\dots,p_q$ with mean $\bar p$ and any one-hot vector $e$,
+\begin{equation}
+\|\bar p-e\|_2^2=\frac1q\sum_{i=1}^{q}\|p_i-e\|_2^2-\frac1q\sum_{i=1}^{q}\|p_i-\bar p\|_2^2 .
+\label{eq:ambiguity}
+\end{equation}
+Hence the Brier score of a soft vote is at most the average Brier score of its members, with equality only if all members agree on every input.
+\end{proposition}
+\begin{IEEEproof}
+Write $p_i-e=(p_i-\bar p)+(\bar p-e)$ and expand: $\|p_i-e\|^2=\|p_i-\bar p\|^2+2\langle p_i-\bar p,\bar p-e\rangle+\|\bar p-e\|^2$. Averaging over $i$, the cross term vanishes because $\sum_i(p_i-\bar p)=0$, which gives (\ref{eq:ambiguity}). Averaging over inputs gives the statement on the Brier score. This is the ambiguity decomposition of \cite{krogh1995} applied to class probabilities.
+\end{IEEEproof}
+
+For our five learners, the average Brier score of the members on the pooled test rows is 0.469 and the disagreement term in (\ref{eq:ambiguity}) is 0.057, which gives the value of 0.412 observed for the soft vote. The proposition guarantees better probabilities but makes no statement about accuracy, which agrees with the small differences in accuracy found in Case~3.
+
+\begin{thebibliography}{99}
+\setlength{\itemsep}{-0.8pt}
+
+\bibitem{ingle2021}
+A.~Ingle, ``Crop recommendation dataset,'' Kaggle, 2021. [Online]. Available: \url{https://www.kaggle.com/datasets/atharvaingle/crop-recommendation-dataset}
+
+\bibitem{patel2022}
+M.~Patel, A.~Rane, and V.~Patni, ``Crop recommendation system using machine learning,'' Dept. Comput. Sci. Eng., Devang Patel Inst. Adv. Technol. Res., CHARUSAT, India, 2022.
+
+\bibitem{garg2023}
+D.~Garg and M.~Alam, ``An effective crop recommendation method using machine learning techniques,'' \emph{Int. J. Adv. Technol. Eng. Explor.}, vol.~10, no.~102, pp.~498--514, 2023.
+
+\bibitem{apat2023}
+S.~K. Apat, J.~Mishra, K.~S. Raju, and N.~Padhy, ``An artificial intelligence-based crop recommendation system using machine learning,'' \emph{J. Sci. Ind. Res.}, vol.~82, no.~5, pp.~558--567, 2023.
+
+\bibitem{varma2006}
+S.~Varma and R.~Simon, ``Bias in error estimation when using cross-validation for model selection,'' \emph{BMC Bioinformatics}, vol.~7, Art.~no.~91, 2006.
+
+\bibitem{cawley2010}
+G.~C. Cawley and N.~L.~C. Talbot, ``On over-fitting in model selection and subsequent selection bias in performance evaluation,'' \emph{J. Mach. Learn. Res.}, vol.~11, pp.~2079--2107, 2010.
+
+\bibitem{datagovin}
+Directorate of Economics and Statistics, Ministry of Agriculture and Farmers Welfare, Government of India, ``District-wise, season-wise crop production statistics,'' Open Government Data Platform India. [Online]. Available: \url{https://data.gov.in}
+
+\bibitem{poggio2021}
+L.~Poggio, L.~M. de~Sousa, N.~H. Batjes, G.~B.~M. Heuvelink, B.~Kempen, E.~Ribeiro, and D.~Rossiter, ``SoilGrids 2.0: Producing soil information for the globe with quantified spatial uncertainty,'' \emph{SOIL}, vol.~7, pp.~217--240, 2021.
+
+\bibitem{nasapower}
+NASA Langley Research Center, ``Prediction Of Worldwide Energy Resources (POWER) project,'' [Online]. Available: \url{https://power.larc.nasa.gov}
+
+\bibitem{sharma2021aifarm}
+A.~Sharma, M.~Bhargava, and A.~V. Khanna, ``AI-Farm: A crop recommendation system,'' in \emph{Proc. Int. Conf. Adv. Comput. Commun. (ICACC)}, 2021, pp.~1--7.
+
+\bibitem{saranya2023tillage}
+S.~Saranya, R.~Keerthana, and S.~Nageswari, ``TILLAGE: An ensemble-based agricultural crop recommendation system,'' \emph{Int. J. Sci. Res. Sci. Eng. Technol.}, vol.~10, no.~2, pp.~280--285, 2023.
+
+\bibitem{sabrina2022}
+F.~Sabrina, S.~Sohail, F.~Farid, S.~Jahan, F.~Ahamed, and S.~Gordon, ``An interpretable artificial intelligence based smart agriculture system,'' \emph{Comput. Mater. Continua}, vol.~72, no.~2, pp.~3777--3797, 2022.
+
+\bibitem{bu2019}
+F.~Bu and X.~Wang, ``A smart agriculture IoT system based on deep reinforcement learning,'' \emph{Future Gener. Comput. Syst.}, vol.~99, pp.~500--507, 2019.
+
+\bibitem{abro2022}
+A.~A. Abro, M.~S.~H. Talpur, A.~K. Jumani, W.~A. Siddique, and E.~Yasar, ``Voting combinations-based ensemble: A hybrid approach,'' \emph{Celal Bayar Univ. J. Sci.}, vol.~18, no.~3, pp.~257--263, 2022.
+
+\bibitem{rahman2018}
+S.~A.~Z. Rahman, K.~C. Mitra, and S.~M.~M. Islam, ``Soil classification using machine learning methods and crop suggestion based on soil series,'' in \emph{Proc. 21st Int. Conf. Comput. Inf. Technol. (ICCIT)}, 2018, pp.~1--4.
+
+\bibitem{saranya2020}
+N.~Saranya and A.~Mythili, ``Classification of soil and crop suggestion using machine learning techniques,'' \emph{Int. J. Eng. Res. Technol.}, vol.~9, no.~2, pp.~671--673, 2020.
+
+\bibitem{alam2025}
+M.~S.~B. Alam, V.~Esichaikul, A.~Lameesa, S.~F. Ahmed, and A.~H. Gandomi, ``An approach for crop recommendation with uncertainty quantification based on machine learning for sustainable agricultural decision making,'' \emph{Results Eng.}, vol.~26, 2025.
+
+\bibitem{gupta2024}
+Y.~Gupta and G.~Srivastava, ``Crop recommendation system for growing best suitable crop,'' \emph{Int. J. Sci. Res. Arch.}, vol.~12, no.~1, pp.~2928--2936, 2024.
+
+\bibitem{lundberg2017}
+S.~M. Lundberg and S.-I. Lee, ``A unified approach to interpreting model predictions,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol.~30, 2017, pp.~4765--4774.
+
+\bibitem{lundberg2020}
+S.~M. Lundberg, G.~Erion, H.~Chen, A.~DeGrave, J.~M. Prutkin, B.~Nair, R.~Katz, J.~Himmelfarb, N.~Bansal, and S.-I. Lee, ``From local explanations to global understanding with explainable AI for trees,'' \emph{Nat. Mach. Intell.}, vol.~2, no.~1, pp.~56--67, 2020.
+
+\bibitem{shapley1953}
+L.~S. Shapley, ``A value for $n$-person games,'' in \emph{Contributions to the Theory of Games II}, ser. Annals of Mathematics Studies, vol.~28. Princeton, NJ, USA: Princeton Univ. Press, 1953, pp.~307--317.
+
+\bibitem{strumbelj2014}
+E.~\v{S}trumbelj and I.~Kononenko, ``Explaining prediction models and individual predictions with feature contributions,'' \emph{Knowl. Inf. Syst.}, vol.~41, no.~3, pp.~647--665, 2014.
+
+\bibitem{ribeiro2016}
+M.~T. Ribeiro, S.~Singh, and C.~Guestrin, ```Why should I trust you?': Explaining the predictions of any classifier,'' in \emph{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discov. Data Min.}, 2016, pp.~1135--1144.
+
+\bibitem{adadi2018}
+A.~Adadi and M.~Berrada, ``Peeking inside the black-box: A survey on explainable artificial intelligence (XAI),'' \emph{IEEE Access}, vol.~6, pp.~52138--52160, 2018.
+
+\bibitem{kok2023}
+\.{I}.~K\"{o}k, F.~Y. Okay, \"{O}.~Muyanl\i, and S.~\"{O}zdemir, ``Explainable artificial intelligence (XAI) for Internet of Things: A survey,'' \emph{IEEE Internet Things J.}, vol.~10, no.~16, pp.~14764--14779, 2023.
+
+\bibitem{cartolano2022}
+A.~Cartolano, A.~Cuzzocrea, G.~Pilato, and G.~M. Grasso, ``Explainable AI at work! What can it do for smart agriculture?'' in \emph{Proc. IEEE 8th Int. Conf. Multimedia Big Data (BigMM)}, 2022, pp.~87--93.
+
+\bibitem{pai2025}
+D.~G. Pai, M.~Balachandra, and R.~Kamath, ``Explainable AI in agriculture: Review of applications, methodologies, and future directions,'' \emph{Eng. Res. Express}, vol.~7, no.~3, Art.~no.~032202, 2025.
+
+\bibitem{akkem2025}
+Y.~Akkem, S.~K. Biswas, and A.~Varanasi, ``Role of explainable AI in crop recommendation technique of smart farming,'' \emph{Int. J. Intell. Syst. Appl.}, vol.~17, no.~1, pp.~31--52, 2025.
+
+\bibitem{karthik2025}
+M.~Karthik, A.~Nandini, P.~V. Vedha, A.~R. Latha, K.~V. Balaji, and A.~Sungheetha, ``A data-driven crop recommendation system with explainable AI for precision agriculture,'' in \emph{Proc. 3rd Int. Conf. Augmented Intell. Sustain. Syst. (ICAISS)}, 2025.
+
+\bibitem{visani2022}
+G.~Visani, E.~Bagli, F.~Chesani, A.~Poluzzi, and D.~Capuzzo, ``Statistical stability indices for LIME: Obtaining reliable explanations for machine learning models,'' \emph{J. Oper. Res. Soc.}, vol.~73, no.~1, pp.~91--101, 2022.
+
+\bibitem{alvarezmelis2018}
+D.~Alvarez-Melis and T.~S. Jaakkola, ``On the robustness of interpretability methods,'' presented at the ICML Workshop Human Interpretability Mach. Learn. (WHI), Stockholm, Sweden, 2018, arXiv:1806.08049.
+
+\bibitem{garreau2020}
+D.~Garreau and U.~von Luxburg, ``Explaining the explainer: A first theoretical analysis of LIME,'' in \emph{Proc. 23rd Int. Conf. Artif. Intell. Statist. (AISTATS)}, 2020, pp.~1287--1296.
+
+\bibitem{krishna2022}
+S.~Krishna, T.~Han, A.~Gu, S.~Wu, S.~Jabbari, and H.~Lakkaraju, ``The disagreement problem in explainable machine learning: A practitioner's perspective,'' \emph{Trans. Mach. Learn. Res.}, 2024, arXiv:2202.01602.
+
+\bibitem{slack2020}
+D.~Slack, S.~Hilgard, E.~Jia, S.~Singh, and H.~Lakkaraju, ``Fooling LIME and SHAP: Adversarial attacks on post hoc explanation methods,'' in \emph{Proc. AAAI/ACM Conf. AI, Ethics, Soc. (AIES)}, 2020, pp.~180--186.
+
+\bibitem{rieger2019}
+L.~Rieger and L.~K. Hansen, ``Aggregating explanation methods for stable and robust explainability,'' 2019, arXiv:1903.00519.
+
+\bibitem{samek2017}
+W.~Samek, A.~Binder, G.~Montavon, S.~Lapuschkin, and K.-R. M\"{u}ller, ``Evaluating the visualization of what a deep neural network has learned,'' \emph{IEEE Trans. Neural Netw. Learn. Syst.}, vol.~28, no.~11, pp.~2660--2673, 2017.
+
+\bibitem{hooker2019}
+S.~Hooker, D.~Erhan, P.-J. Kindermans, and B.~Kim, ``A benchmark for interpretability methods in deep neural networks,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol.~32, 2019.
+
+\bibitem{guyon2003}
+I.~Guyon and A.~Elisseeff, ``An introduction to variable and feature selection,'' \emph{J. Mach. Learn. Res.}, vol.~3, pp.~1157--1182, 2003.
+
+\bibitem{guyon2002}
+I.~Guyon, J.~Weston, S.~Barnhill, and V.~Vapnik, ``Gene selection for cancer classification using support vector machines,'' \emph{Mach. Learn.}, vol.~46, no.~1--3, pp.~389--422, 2002.
+
+\bibitem{tibshirani1996}
+R.~Tibshirani, ``Regression shrinkage and selection via the lasso,'' \emph{J. R. Stat. Soc. Ser. B}, vol.~58, no.~1, pp.~267--288, 1996.
+
+\bibitem{breiman2001}
+L.~Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol.~45, no.~1, pp.~5--32, 2001.
+
+\bibitem{fisher2019}
+A.~Fisher, C.~Rudin, and F.~Dominici, ``All models are wrong, but many are useful: Learning a variable's importance by studying an entire class of prediction models simultaneously,'' \emph{J. Mach. Learn. Res.}, vol.~20, no.~177, pp.~1--81, 2019.
+
+\bibitem{strobl2007}
+C.~Strobl, A.-L. Boulesteix, A.~Zeileis, and T.~Hothorn, ``Bias in random forest variable importance measures: Illustrations, sources and a solution,'' \emph{BMC Bioinformatics}, vol.~8, Art.~no.~25, 2007.
+
+\bibitem{roberts2017}
+D.~R. Roberts \emph{et al.}, ``Cross-validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure,'' \emph{Ecography}, vol.~40, no.~8, pp.~913--929, 2017.
+
+\bibitem{ploton2020}
+P.~Ploton \emph{et al.}, ``Spatial validation reveals poor predictive performance of large-scale ecological mapping models,'' \emph{Nat. Commun.}, vol.~11, Art.~no.~4540, 2020.
+
+\bibitem{meyer2021}
+H.~Meyer and E.~Pebesma, ``Predicting into unknown space? Estimating the area of applicability of spatial prediction models,'' \emph{Methods Ecol. Evol.}, vol.~12, no.~9, pp.~1620--1633, 2021.
+
+\bibitem{wadoux2021}
+A.~M.~J.-C. Wadoux, G.~B.~M. Heuvelink, S.~de~Bruin, and D.~J. Brus, ``Spatial cross-validation is not the right way to evaluate map accuracy,'' \emph{Ecol. Model.}, vol.~457, Art.~no.~109692, 2021.
+
+\bibitem{shp2020}
+A.~Bhatia, ``india\_shp\_2020: District-level administrative boundaries for India (2020),'' GitHub, 2020. [Online]. Available: \url{https://github.com/abhatia08/india_shp_2020}
+
+\bibitem{concordance}
+V.~Jayaraman, ``District mapping 2001--2011 with LGD codes,'' GitHub. [Online]. Available: \url{https://github.com/vijayshree-jayaraman/District-mapping-2001-2011-with-LGD-codes}
+
+\bibitem{icrisat}
+ICRISAT and Tata-Cornell Institute, ``District level database for Indian agriculture and allied sectors.'' [Online]. Available: \url{https://www.icrisat.org}
+
+\bibitem{alemu2024}
+S.~Alemu, ``Crop recommendation using soil properties and weather prediction dataset,'' Mendeley Data, v1, 2024, doi: 10.17632/8v757rr4st.1.
+
+\bibitem{chen2016}
+T.~Chen and C.~Guestrin, ``XGBoost: A scalable tree boosting system,'' in \emph{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discov. Data Min.}, 2016, pp.~785--794.
+
+\bibitem{cortes1995}
+C.~Cortes and V.~Vapnik, ``Support-vector networks,'' \emph{Mach. Learn.}, vol.~20, no.~3, pp.~273--297, 1995.
+
+\bibitem{wolpert1992}
+D.~H. Wolpert, ``Stacked generalization,'' \emph{Neural Netw.}, vol.~5, no.~2, pp.~241--259, 1992.
+
+\bibitem{geurts2006}
+P.~Geurts, D.~Ernst, and L.~Wehenkel, ``Extremely randomized trees,'' \emph{Mach. Learn.}, vol.~63, no.~1, pp.~3--42, 2006.
+
+\bibitem{brier1950}
+G.~W. Brier, ``Verification of forecasts expressed in terms of probability,'' \emph{Mon. Weather Rev.}, vol.~78, no.~1, pp.~1--3, 1950.
+
+\bibitem{naeini2015}
+M.~P. Naeini, G.~F. Cooper, and M.~Hauskrecht, ``Obtaining well calibrated probabilities using Bayesian binning,'' in \emph{Proc. 29th AAAI Conf. Artif. Intell.}, 2015, pp.~2901--2907.
+
+\bibitem{guo2017}
+C.~Guo, G.~Pleiss, Y.~Sun, and K.~Q. Weinberger, ``On calibration of modern neural networks,'' in \emph{Proc. 34th Int. Conf. Mach. Learn. (ICML)}, 2017, pp.~1321--1330.
+
+\bibitem{efron1993}
+B.~Efron and R.~J. Tibshirani, \emph{An Introduction to the Bootstrap}. New York, NY, USA: Chapman \& Hall, 1993.
+
+\bibitem{pedregosa2011}
+F.~Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol.~12, pp.~2825--2830, 2011.
+
+\bibitem{lapin2018}
+M.~Lapin, M.~Hein, and B.~Schiele, ``Analysis and optimization of loss functions for multiclass, top-$k$, and multilabel classification,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol.~40, no.~7, pp.~1533--1554, 2018.
+
+\bibitem{krogh1995}
+A.~Krogh and J.~Vedelsby, ``Neural network ensembles, cross validation, and active learning,'' in \emph{Adv. Neural Inf. Process. Syst.}, vol.~7, 1995, pp.~231--238.
+
+\end{thebibliography}
+
+\end{document}
