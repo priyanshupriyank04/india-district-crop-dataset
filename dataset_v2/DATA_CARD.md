@@ -66,7 +66,7 @@ source table), `crops_share_ge_10pct` is blank in 1 row, and
    at one representative point per district. Within-district variation is lost.
 3. **Boundary vintage.** Polygons are from 2020. Districts split after mid-1997
    are linked in `district_splits.csv` and grouped in `parent_unit`; soil is
-   rebuilt for the area before the split (5,545 of the 34,270 rows used in the paper).
+   rebuilt for the area before the split (5,545 of all 34,903 rows; 5,420 of the 34,270 rows used in the paper).
 4. **Observed labels encode economics.** The dominant crop reflects irrigation,
    markets and MSP as much as agronomy; discuss, and consider GAEZ agreement as
    an external check (GAEZ is CC BY-NC-SA, so use only for validation).
