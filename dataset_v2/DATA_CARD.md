@@ -10,8 +10,6 @@ crop actually grown (observed label), so it can replace or complement the
 | File | Rows | Cols | Description |
 |---|---|---|---|
 | `dataset_v2/india_district_crop_dataset_v2.csv` | 34,903 | 40 | Full dataset |
-| `data/processed/crop_long_1997_2015.csv` | 246,091 | 20 | One row per district-year-season-crop (area, production, yield, area share) for multi-label or yield tasks |
-| `data/processed/district_crosswalk.csv` | 652 | 8 | Crop-table district name → 2020 polygon (Census 2011 code, LGD code), with match method |
 
 ## Sources (all free, no login)
 
@@ -79,17 +77,4 @@ source table), `crops_share_ge_10pct` is blank in 1 row, and
 6. **Class imbalance.** Rice dominates (~30 %). Report macro-F1 and per-class.
 7. **NASA POWER humidity** is coarse (~55 km); IMD does not provide free
    gridded humidity.
-
-## Reproduction
-
-```
-python -m venv .venv && .venv/bin/pip install pandas numpy requests geopandas rasterio rasterstats scikit-learn
-.venv/bin/python scripts/fetch_soilgrids.py          # ~30 GeoTIFFs, ~40 min
-.venv/bin/python scripts/fetch_nasa_power.py         # 735 API calls, ~60 min
-.venv/bin/python scripts/build_district_crosswalk.py
-.venv/bin/python scripts/build_crop_labels.py
-.venv/bin/python scripts/build_soil_features.py
-.venv/bin/python scripts/build_climate_features.py
-.venv/bin/python scripts/build_merged_dataset.py
-```
 
