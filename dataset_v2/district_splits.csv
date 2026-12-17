@@ -1,0 +1,195 @@
+state,child,child_key,parent,parent_key,child_first_year
+ANDAMAN,North & Middle Andaman,35_639,South Andaman,35_640,2000
+ARUNACHAL,Anjaw,12_260,Lohit,12_259,2004
+ARUNACHAL,Kurung Kumey,12_256,Lower Subansiri,12_255,2002
+ARUNACHAL,Longding,12_761,Tirap,12_254,2013
+ARUNACHAL,Lower Dibang Valley,12_258,Upper Dibang Valley,12_257,2002
+ARUNACHAL,Namsai,12_762,Lohit,12_259,2014
+ARUNACHAL,Kra Daadi,,Kurung Kumey,12_256,after 2014
+ARUNACHAL,Lower Siang,,West Siang,12_250,after 2014
+ARUNACHAL,Siang,,East Siang,12_251,after 2014
+ARUNACHAL,Siang,,West Siang,12_250,after 2014
+ARUNACHAL,Shi Yomi,,West Siang,12_250,after 2014
+ARUNACHAL,Pakke Kessang,,East Kameng,12_247,after 2014
+ARUNACHAL,Lepa Rada,,West Siang,12_250,after 2014
+ARUNACHAL,Kamle,,Lower Subansiri,12_255,after 2014
+ARUNACHAL,Kamle,,Upper Subansiri,12_249,after 2014
+ASSAM,Baksa,18_324,Nalbari,18_323,2005
+ASSAM,Baksa,18_324,Barpeta,18_303,2005
+ASSAM,Baksa,18_324,Kamrup,18_321,2005
+ASSAM,Baksa,18_324,Darrang,18_325,2005
+ASSAM,Chirang,18_320,Bongaigaon,18_319,2005
+ASSAM,Chirang,18_320,Kokrajhar,18_300,2005
+ASSAM,Chirang,18_320,Barpeta,18_303,2005
+ASSAM,Kamrup Metropolitan,18_322,Kamrup,18_321,2005
+ASSAM,Udalguri,18_326,Darrang,18_325,2005
+ASSAM,Charaideo,,Sivasagar,18_311,after 2014
+ASSAM,Majuli,,Jorhat,18_312,after 2014
+ASSAM,Biswanath,,Sonitpur,18_306,after 2014
+ASSAM,Hojai,,Nagaon,18_305,after 2014
+ASSAM,South Salmara Mancachar,,Dhubri,18_301,after 2014
+ASSAM,West Karbi Anglong,,Karbi Anglong,18_314,after 2014
+BIHAR,Arwal,10_240,Jehanabad,10_239,2003
+CHHATTISGARH,Balod,22_719,Durg,22_409,2011
+CHHATTISGARH,Bametara,22_718,Durg,22_409,2011
+CHHATTISGARH,Baloda Bazar,22_721,Raipur,22_410,2011
+CHHATTISGARH,Gariaband,22_720,Raipur,22_410,2011
+CHHATTISGARH,Balrampur,22_716,Surguja,22_401,2011
+CHHATTISGARH,Surajpur,22_715,Surguja,22_401,2011
+CHHATTISGARH,Bijapur,22_417,Dakshin Bastar Dantewada,22_416,2006
+CHHATTISGARH,Sukma,22_723,Dakshin Bastar Dantewada,22_416,2011
+CHHATTISGARH,Kondagaon,22_722,Bastar,22_414,2011
+CHHATTISGARH,Narayanpur,22_415,Bastar,22_414,2005
+CHHATTISGARH,Mungeli,22_717,Bilaspur,22_406,2011
+GUJARAT,Anand,24_482,Kheda,24_483,2003
+GUJARAT,Dohad,24_485,Panch Mahals,24_484,2003
+GUJARAT,Narmada,24_487,Bharuch,24_488,2003
+GUJARAT,Narmada,24_487,Vadodara,24_486,2003
+GUJARAT,Navsari,24_490,Valsad,24_491,2003
+GUJARAT,Patan,24_470,Mahesana,24_471,2003
+GUJARAT,Patan,24_470,Banas Kantha,24_469,2003
+GUJARAT,Porbandar,24_478,Junagadh,24_479,2003
+GUJARAT,Tapi,24_493,Surat,24_492,2008
+GUJARAT,Aravalli,,Sabar Kantha,24_472,after 2014
+GUJARAT,Botad,,Ahmadabad,24_474,after 2014
+GUJARAT,Botad,,Bhavnagar,24_481,after 2014
+GUJARAT,Chota Udaipur,,Vadodara,24_486,after 2014
+GUJARAT,Mahisagar,,Panch Mahals,24_484,after 2014
+GUJARAT,Mahisagar,,Kheda,24_483,after 2014
+GUJARAT,Gir Somnath,,Junagadh,24_479,after 2014
+GUJARAT,Devbhumi Dwarka,,Jamnagar,24_477,after 2014
+GUJARAT,Morbi,,Rajkot,24_476,after 2014
+GUJARAT,Morbi,,Surendranagar,24_475,after 2014
+GUJARAT,Morbi,,Jamnagar,24_477,after 2014
+HARYANA,Nuh,06_087,Gurugram,06_086,2005
+HARYANA,Nuh,06_087,Faridabad,06_088,2005
+HARYANA,Palwal,06_089,Faridabad,06_088,2008
+HARYANA,Charki Dadri,,Bhiwani,06_081,after 2014
+JAMMU,Bandipore,01_009,Baramula,01_008,2007
+JAMMU,Ganderbal,01_011,Srinagar,01_010,2007
+JAMMU,Kishtwar,01_018,Doda,01_016,2007
+JAMMU,Ramban,01_017,Doda,01_016,2007
+JAMMU,Kulgam,01_015,Anantnag,01_014,2007
+JAMMU,Reasi,01_020,Udhampur,01_019,2007
+JAMMU,Samba,01_022,Jammu,01_021,2007
+JAMMU,Samba,01_022,Kathua,01_007,2007
+JAMMU,Shupiyan,01_013,Pulwama,01_012,2007
+JHARKHAND,Jamtara,20_363,Dumka,20_362,2003
+JHARKHAND,Khunti,20_365,Ranchi,20_364,2010
+JHARKHAND,Latehar,20_359,Palamu,20_358,2003
+JHARKHAND,Ramgarh,20_361,Hazaribagh,20_360,2010
+JHARKHAND,Saraikela-kharsawan,20_369,Pashchimi Singhbhum,20_368,2003
+JHARKHAND,Simdega,20_367,Gumla,20_366,2003
+KARNATAKA,Bagalkote,29_556,Vijayapura,29_557,1998
+KARNATAKA,Gadag,29_561,Dharwad,29_562,1998
+KARNATAKA,Haveri,29_564,Dharwad,29_562,1998
+KARNATAKA,Koppal,29_560,Raichur,29_559,1998
+KARNATAKA,Udupi,29_569,Dakshina Kannada,29_575,1998
+KARNATAKA,Chamarajanagara,29_578,Mysuru,29_577,1998
+KARNATAKA,Davanagere,29_567,Chitradurga,29_566,1998
+KARNATAKA,Davanagere,29_567,Shivamogga,29_568,1998
+KARNATAKA,Davanagere,29_567,Ballari,29_565,1998
+KARNATAKA,Chikkaballapura,29_582,Kolar,29_581,2007
+KARNATAKA,Ramanagara,29_584,Bengaluru Rural,29_583,2007
+KARNATAKA,Yadgir,29_580,Kalaburagi,29_579,2010
+MADHYA,Barwani,23_441,West Nimar,23_440,1998
+MADHYA,Dindori,23_453,Mandla,23_454,1998
+MADHYA,Harda,23_448,Hoshangabad,23_449,1998
+MADHYA,Katni,23_450,Jabalpur,23_451,1998
+MADHYA,Neemuch,23_432,Mandsaur,23_433,1998
+MADHYA,Sheopur,23_418,Morena,23_419,1998
+MADHYA,Umaria,23_431,Shahdol,23_460,1998
+MADHYA,Anuppur,23_461,Shahdol,23_460,2002
+MADHYA,Ashoknagar,23_459,Guna,23_458,2003
+MADHYA,Burhanpur,23_467,East Nimar,23_466,2003
+MADHYA,Alirajpur,23_465,Jhabua,23_464,2008
+MADHYA,Singrauli,23_463,Sidhi,23_462,2008
+MADHYA,Agar Malwa,23_724,Shajapur,23_436,2013
+MADHYA,Niwari,,Tikamgarh,23_424,after 2014
+MAHARASHTRA,Gondiya,27_507,Bhandara,27_506,1999
+MAHARASHTRA,Hingoli,27_512,Parbhani,27_513,1999
+MAHARASHTRA,Nandurbar,27_497,Dhule,27_498,1999
+MAHARASHTRA,Washim,27_502,Akola,27_501,1999
+MAHARASHTRA,Palghar,27_732,Thane,27_517,2011
+MANIPUR,Kamjong,,Ukhrul,14_279,after 2014
+MANIPUR,Kakching,,Thoubal,14_276,after 2014
+MANIPUR,Jiribam,,Imphal East,14_278,after 2014
+MANIPUR,Kangpokpi,,Senapati,14_272,after 2014
+MANIPUR,Tengnoupal,,Chandel,14_280,after 2014
+MANIPUR,Noney,,Tamenglong,14_273,after 2014
+MANIPUR,Pherzawl,,Churachandpur,14_274,after 2014
+MEGHALAYA,North Garo Hills,17_712,East Garo Hills,17_294,2013
+MEGHALAYA,South West Garo Hills,17_711,West Garo Hills,17_293,2013
+MEGHALAYA,South West Khasi Hills,17_713,West Khasi Hills,17_296,2013
+MEGHALAYA,West Jaintia Hills,17_299,East Jaintia Hills,17_714,2013
+MIZORAM,Mamit,15_281,Aizawl,15_283,2003
+MIZORAM,Serchhip,15_285,Aizawl,15_283,2004
+MIZORAM,Saiha,15_288,Lawngtlai,15_287,2003
+MIZORAM,Saitual,,Aizawl,15_283,after 2014
+MIZORAM,Saitual,,Champhai,15_284,after 2014
+MIZORAM,Khawzawl,,Champhai,15_284,after 2014
+MIZORAM,Hnahthial,,Lunglei,15_286,after 2014
+NAGALAND,Dimapur,13_265,Kohima,13_270,2000
+NAGALAND,Peren,13_271,Kohima,13_270,2008
+NAGALAND,Kiphire,13_269,Tuensang,13_267,2008
+NAGALAND,Longleng,13_268,Tuensang,13_267,2008
+PUNJAB,Barnala,03_054,Sangrur,03_053,2007
+PUNJAB,Fazilka,03_701,Firozpur,03_043,2011
+PUNJAB,Pathankot,03_773,Gurdaspur,03_035,2011
+PUNJAB,Sahibzada Ajit Singh Nag*,03_052,Rupnagar,03_051,2006
+PUNJAB,Sahibzada Ajit Singh Nag*,03_052,Patiala,03_048,2006
+PUNJAB,Tarn Taran,03_050,Amritsar,03_049,2006
+RAJASTHAN,Pratapgarh,08_131,Chittaurgarh,08_126,1999
+RAJASTHAN,Pratapgarh,08_131,Udaipur,08_130,1999
+RAJASTHAN,Pratapgarh,08_131,Banswara,08_125,1999
+TAMIL,Ariyalur,33_616,Perambalur,33_615,2008
+TAMIL,Krishnagiri,33_631,Dharmapuri,33_630,1999
+TAMIL,Tiruppur,33_633,Coimbatore,33_632,2008
+TAMIL,Tiruppur,33_633,Erode,33_610,2008
+TAMIL,Kallakurichi,,Viluppuram,33_607,after 2014
+TAMIL,Tenkasi,,Tirunelveli,33_628,after 2014
+TAMIL,Ranipet,,Vellore,33_605,after 2014
+TAMIL,Tirupathur,,Vellore,33_605,after 2014
+TAMIL,Chengalpattu,,Kancheepuram,33_604,after 2014
+TELANGANA,Jagitial,,Karimnagar,36_534,after 2014
+TELANGANA,Jangoan,,Warangal Rural,36_749,after 2014
+TELANGANA,Jangoan,,Nalgonda,36_539,after 2014
+TELANGANA,Mulugu,,Warangal Rural,36_749,after 2014
+TELANGANA,Jogulamba Gadwal,,Mahabubnagar,36_538,after 2014
+TELANGANA,Kamareddy,,Nizamabad,36_533,after 2014
+TELANGANA,Kumuram Bheem Asifabad,,Adilabad,36_532,after 2014
+TELANGANA,Mahabubabad,,Warangal Rural,36_749,after 2014
+TELANGANA,Mancherial,,Adilabad,36_532,after 2014
+TELANGANA,Medchal Malkajgiri,,Ranga Reddy,36_537,after 2014
+TELANGANA,Nagarkurnool,,Mahabubnagar,36_538,after 2014
+TELANGANA,Nirmal,,Adilabad,36_532,after 2014
+TELANGANA,Peddapalli,,Karimnagar,36_534,after 2014
+TELANGANA,Rajanna Sircilla,,Karimnagar,36_534,after 2014
+TELANGANA,Sangareddy,,Medak,36_535,after 2014
+TELANGANA,Siddipet,,Medak,36_535,after 2014
+TELANGANA,Siddipet,,Karimnagar,36_534,after 2014
+TELANGANA,Suryapet,,Nalgonda,36_539,after 2014
+TELANGANA,Vikarabad,,Ranga Reddy,36_537,after 2014
+TELANGANA,Wanaparthy,,Mahabubnagar,36_538,after 2014
+TELANGANA,Warangal Urban,,Warangal Rural,36_749,after 2014
+TELANGANA,Yadadri Bhuvanagiri,,Nalgonda,36_539,after 2014
+TELANGANA,Bhadradri Kothagudem,,Khammam,36_541,after 2014
+TELANGANA,Jayashankar,,Warangal Rural,36_749,after 2014
+TELANGANA,Jayashankar,,Karimnagar,36_534,after 2014
+TELANGANA,Narayanpet,,Mahabubnagar,36_538,after 2014
+TRIPURA,Gomati,16_709,South Tripura,16_290,2012
+TRIPURA,Khowai,16_708,West Tripura,16_289,2012
+TRIPURA,Sipahijala,16_707,West Tripura,16_289,2012
+TRIPURA,Unokoti,16_710,North Tripura,16_292,2012
+UTTAR PRADESH,Amethi,09_706,Sultanpur,09_179,2010
+UTTAR PRADESH,Amethi,09_706,Rae Bareli,09_158,2010
+UTTAR PRADESH,Hapur,09_705,Ghaziabad,09_140,2012
+UTTAR PRADESH,Kasganj,09_202,Etah,09_201,2009
+UTTAR PRADESH,Sambhal,09_754,Moradabad,09_135,2012
+UTTAR PRADESH,Sambhal,09_754,Budaun,09_149,2012
+UTTAR PRADESH,Shamli,09_704,Muzaffarnagar,09_133,2012
+WEST BENGAL,Purba Medinipur,19_345,Medinipur West,19_344,1997
+WEST BENGAL,Alipurduar,,Jalpaiguri,19_328,after 2014
+WEST BENGAL,Paschim Bardhaman,,Purba Bardhaman,19_335,after 2014
+WEST BENGAL,Kalimpong,,Darjiling,19_327,after 2014
+WEST BENGAL,Jhargram,,Medinipur West,19_344,after 2014

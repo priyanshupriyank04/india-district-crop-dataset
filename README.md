@@ -1,5 +1,7 @@
 # India District Crop Dataset (1997–2015)
 
+> **Version 2 is in [`dataset_v2/`](dataset_v2/).** It adds stable parent units for districts that were split and corrects their soil values. Please use it for new work. The rest of this page describes version 1.
+
 An open, reproducible dataset for **crop recommendation and crop-suitability modelling in India**, built by joining four free public sources at district level.
 
 Each row is one **district × agricultural year × season**, with 20 soil features, 12 climate features and the crop that was actually grown most that season.
